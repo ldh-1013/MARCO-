@@ -42,6 +42,7 @@ namespace Marco.Network.Settings
         private RenderTexture blurTexture;
         private Coroutine capture;
         private Text confirmText, tooltipText, fpsText;
+        private readonly System.Collections.Generic.List<Text> notices = new();   // "게임은 멈추지 않습니다": in-game only [11-26 V87]
         private Button confirmOk, confirmCancel;
         private CanvasGroup escActions;
         private GameObject quitHeading, leaveHeading, quitMessage, quitAction, leaveAction;
@@ -238,15 +239,32 @@ namespace Marco.Network.Settings
         private IEnumerator CaptureThenShow()
         {
             yield return new WaitForEndOfFrame();
+            // [11-26 V87] 홈 · 대기방: the screen stays as it is under the window — no blurred backdrop, no dimming, no notice.
+            // Only an open window in a running round (InGame) gets the blurred, dimmed backdrop and "게임은 멈추지 않습니다".
+            bool inGame = InGame();
             bool blurred = false;
-            try { blurred = MakeBlur(); }
-            catch (Exception exception) { SettingsRuntime.Report("blur", exception); ReleaseBlur(); }
+            if (inGame)
+            {
+                try { blurred = MakeBlur(); }
+                catch (Exception exception) { SettingsRuntime.Report("blur", exception); ReleaseBlur(); }
+            }
             capture = null;
             if (!IsOpen) { ReleaseBlur(); yield break; }
             blur.enabled = blurred;
-            dim.color = SettingsUi.BlackA(blurred ? .6f : .85f);
+            // outside a round the dim stays fully transparent (it still swallows clicks outside the panels)
+            dim.color = SettingsUi.BlackA(!inGame ? 0f : blurred ? .6f : .85f);
+            foreach (var notice in notices) if (notice != null) notice.gameObject.SetActive(inGame);
             menuRoot.SetActive(true);
             ShowView(view);
+        }
+
+        // A running round the player is in: not while the lobby window (홈 · 대기방, LobbyMenu.IsOpen) is up.
+        private static bool InGame()
+        {
+            var lobby = FindAnyObjectByType<LobbyMenu>();
+            if (lobby != null && lobby.IsOpen) return false;
+            var round = NetworkRound.Instance;
+            return round != null && round.Mode != RoundMode.NotStarted && NetworkPlayer.Local != null;
         }
 
         // Screen at 1/2 → 1/4 → 1/8, the last one shown stretched with bilinear filtering (no new shader).
@@ -377,7 +395,7 @@ namespace Marco.Network.Settings
             SettingsUi.Skin(SettingsUi.Fill(panel, SettingsUi.BlackA(.82f), true), "paperTall", new Color(.24f, .24f, .24f));
             escPanel = panel.gameObject;
             escActions = escPanel.AddComponent<CanvasGroup>();
-            SettingsUi.Label(panel, "Notice", 0, 18, 460, 36, Notice, 22, SettingsUi.Amber, TextAnchor.MiddleCenter);
+            notices.Add(SettingsUi.Label(panel, "Notice", 0, 18, 460, 36, Notice, 22, SettingsUi.Amber, TextAnchor.MiddleCenter));
             SettingsUi.Button(panel, "Continue", 50, 76, 360, 68, "계속하기", 26, CloseAll);
             SettingsUi.Button(panel, "Settings", 50, 160, 360, 68, "설정", 26, () => { settingsFromMenu = true; ShowView(View.Settings); });
             SettingsUi.Button(panel, "Leave", 50, 244, 360, 68, "방 나가기", 26, () => ShowConfirm(Confirm.Leave));
@@ -391,7 +409,7 @@ namespace Marco.Network.Settings
             var panel = Centered(parent, "Settings", W, H);
             SettingsUi.Skin(SettingsUi.Fill(panel, SettingsUi.BlackA(.86f), true), "paper", new Color(.24f, .24f, .24f));
             settingsPanel = panel.gameObject;
-            SettingsUi.Label(panel, "Notice", 0, 10, W, 30, Notice, 20, SettingsUi.Amber, TextAnchor.MiddleCenter);
+            notices.Add(SettingsUi.Label(panel, "Notice", 0, 10, W, 30, Notice, 20, SettingsUi.Amber, TextAnchor.MiddleCenter));
             for (int i = 0; i < 4; i++)
             {
                 int index = i;
