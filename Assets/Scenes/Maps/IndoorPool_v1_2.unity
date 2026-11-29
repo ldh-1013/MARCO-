@@ -4045,6 +4045,59 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &74248438
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 74248439}
+  - component: {fileID: 74248440}
+  m_Layer: 0
+  m_Name: ShutterBlocker
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &74248439
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 74248438}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 1.4441448, z: 0}
+  m_LocalScale: {x: 0.36331296, y: 0.5109079, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1243692812}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &74248440
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 74248438}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 5.5048943, y: 4.1332493, z: 0.35000002}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &76352606
 GameObject:
   m_ObjectHideFlags: 0
@@ -61923,6 +61976,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 4507240855179683521, guid: cabd2e9051791d547ae639b19967bffb, type: 3}
       insertIndex: -1
       addedObject: {fileID: 119350460}
+    - targetCorrespondingSourceObject: {fileID: 4507240855179683521, guid: cabd2e9051791d547ae639b19967bffb, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 74248439}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 7587049055440491160, guid: cabd2e9051791d547ae639b19967bffb, type: 3}
       insertIndex: -1
@@ -61981,11 +62037,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Marco.Network::Marco.Network.Escape.ExitShutter
   id: 0
   leaf: {fileID: 1424835732}
+  blocker: {fileID: 74248440}
   openSurface: {fileID: 119350461}
   leafClosedPosition: {x: 0, y: 1.25, z: 0}
   leafClosedScale: {x: 3, y: 2.5, z: 0.15}
   leafOpenPosition: {x: 0, y: 2.85, z: 0}
   leafOpenScale: {x: 3, y: 0.5, z: 0.15}
+  boxOrigin: {x: 23, y: 0, z: -0.32500002}
+  outward: {x: 0, y: 0, z: -1}
+  width: 5.5048943
+  height: 4.1332493
 --- !u!1001 &1243764271
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -68212,6 +68273,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6075606067435859552, guid: 282457693e4de314abc236cd7d135348, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1227750365}
+    - targetCorrespondingSourceObject: {fileID: 6075606067435859552, guid: 282457693e4de314abc236cd7d135348, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1606022813}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 1392136107685797574, guid: 282457693e4de314abc236cd7d135348, type: 3}
       insertIndex: -1
@@ -68270,11 +68334,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Marco.Network::Marco.Network.Escape.ExitShutter
   id: 1
   leaf: {fileID: 689741974}
+  blocker: {fileID: 1606022814}
   openSurface: {fileID: 1227750366}
   leafClosedPosition: {x: 0, y: 1.25, z: 0}
   leafClosedScale: {x: 3, y: 2.5, z: 0.15}
   leafOpenPosition: {x: 0, y: 2.85, z: 0}
   leafOpenScale: {x: 3, y: 0.5, z: 0.15}
+  boxOrigin: {x: 55, y: 0, z: 62.325}
+  outward: {x: 0, y: 0, z: 1}
+  width: 5.814865
+  height: 4.834
 --- !u!1 &1355968164
 GameObject:
   m_ObjectHideFlags: 0
@@ -80367,6 +80436,59 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 6005afa307665b447b4aa2f60427a513, type: 3}
   m_PrefabInstance: {fileID: 1605371041}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1606022812
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1606022813}
+  - component: {fileID: 1606022814}
+  m_Layer: 0
+  m_Name: ShutterBlocker
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1606022813
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1606022812}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 1.6235132, z: 0}
+  m_LocalScale: {x: 0.51591927, y: 0.36263415, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1355085587}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &1606022814
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1606022812}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 5.814865, y: 4.834, z: 0.35000002}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &1608257549
 GameObject:
   m_ObjectHideFlags: 0

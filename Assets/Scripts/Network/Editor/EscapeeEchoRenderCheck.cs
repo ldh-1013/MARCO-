@@ -186,7 +186,9 @@ namespace Marco.Network.Editor
                         Log("[before escape]");
                         Check(player.Status == PlayerStatus.Alive && player.Role == PlayerRole.Runner, "alive Runner before escape");
                         Check(round.GateOpen, "gate open (master key)");
-                        Check(round.TryEscape(player.PlayerId, ExitPosition()), "server accepts the escape at the exit");
+                        // [11-29 V93] the escape box lies outside the shutter: the old point inside is refused, the box is accepted
+                        Check(!round.TryEscape(player.PlayerId, ExitPosition()), "server refuses the escape at the old point inside the shutter");
+                        Check(round.TryEscape(player.PlayerId, EscapeSpot(round)), "server accepts the escape in the box outside the shutter");
                         phase = 4;
                         return;
                     case 4:
@@ -295,6 +297,13 @@ namespace Marco.Network.Editor
         {
             foreach (var exit in ExitView.All) return exit.transform.position;
             throw new Exception("No ExitView in the map scene.");
+        }
+
+        private static Vector3 EscapeSpot(NetworkRound round)
+        {
+            foreach (var exit in ExitView.All)
+                if (exit.TryGetEscapeSpot(round.InteractRange, out var spot)) return spot;
+            throw new Exception("No exit shutter in the map scene.");
         }
 
         // One player hosts, so the draw makes them the Seeker in a ValvesOnly round: turn them into a

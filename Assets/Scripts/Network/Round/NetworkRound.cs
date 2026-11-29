@@ -748,7 +748,7 @@ namespace Marco.Network.Round
         public bool TryEscape(int playerId, Vector3 playerPosition)
         {
             if (valves == null || !TryGetAliveRunner(playerId, out var player)) return false;
-            if (!ExitView.AnyInRange(playerPosition, interactRange)) return false;
+            if (!ExitView.AnyInEscapeBox(playerPosition, interactRange)) return false;   // [11-29 V93] the box outside the shutter (10.5)
             if (!ApplyEscape(player)) return false;
 
             Debug.Log($"[MARCO] P{playerId} escaped");

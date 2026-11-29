@@ -254,7 +254,7 @@ namespace Marco.Network.Player
                 BeginTreatmentServer();
                 workingTreatment = true;
             }
-            else if (ExitView.AnyInRange(transform.position, range))
+            else if (ExitView.AnyInEscapeBox(transform.position, range))   // [11-29 V93] the server's test (NetworkRound.TryEscape)
             {
                 EscapeServer();
             }
