@@ -23,6 +23,10 @@ namespace Marco.Network.Editor
     // outside depth = the escape depth (NetworkRound interactRange, 2.0 m) + the player capsule's radius, so a player pressed
     // against the far wall is still inside the box.
     // vestibule (V93 후속): rebuilds the outside at that depth (the first build added the capsule skin too — 2.40 m).
+    // art (V94): the map's own shutter models (Assets/Object/셔터2.fbx — "셔터2 (1)" at exit 1, "셔터2" at the main gate) become the
+    //   exit shutters: the Exterior_Shutter_3 leaf and the ShutterBlocker box of V93 are removed, ExitShutter drives the model and its
+    //   MeshCollider. The model is measured against the opening and any mismatch is logged (the escape box is not changed).
+    // The stages run once, in order; shutter · blocker · vestibule are kept for the record and refuse to run again.
     public static class ExitShutterSceneBuilder
     {
         private const string MapScene = "Assets/Scenes/Maps/IndoorPool_v1_2.unity";
@@ -63,10 +67,10 @@ namespace Marco.Network.Editor
                 foreach (var exit in Exits) Measure(exit);
                 foreach (var exit in Exits)
                 {
-                    if (stage == "shutter") BuildShutter(exit, depth);
-                    else if (stage == "blocker") BuildBlocker(exit, depth);
-                    else if (stage == "vestibule") RebuildOutside(exit, depth);
-                    else throw new Exception("-exitStage must be shutter, blocker or vestibule");
+                    if (stage == "art") BuildArt(exit);
+                    else if (stage == "shutter" || stage == "blocker" || stage == "vestibule")
+                        throw new Exception($"-exitStage {stage} is the V93 history (already applied; its leaf / blocker fields are gone since V94)");
+                    else throw new Exception("-exitStage must be art");
                 }
                 EditorSceneManager.MarkSceneDirty(map);
                 if (!EditorSceneManager.SaveScene(map)) throw new Exception("map scene not saved");
@@ -175,6 +179,52 @@ namespace Marco.Network.Editor
             serialized.FindProperty("leafOpenScale").vector3Value = openScale;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             Log(exit, $"shutter scale {shutter.transform.localScale:F3}");
+        }
+
+        private static void BuildArt(Exit exit)
+        {
+            var door = exit.DoorRoot;
+            var component = door.GetComponent<ExitShutter>() ?? throw new Exception(exit.Door + ": ExitShutter missing");
+            string artName = exit.Id == ExitId.StaffDoor ? "셔터2 (1)" : "셔터2";   // 셔터2 (1) · 셔터2
+            Transform art = null;
+            foreach (var root in door.gameObject.scene.GetRootGameObjects())
+                foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                    if (t.name == artName) { if (art != null) throw new Exception("two objects named " + artName); art = t; }
+            if (art == null) throw new Exception("missing " + artName);
+            foreach (var old in door.Cast<Transform>().Where(t => t.name == "ExitShutter" || t.name == "ShutterBlocker").ToList())
+            {
+                Log(exit, $"{old.name} removed (V93 leaf / blocker)");
+                Object.DestroyImmediate(old.gameObject);
+            }
+            var renderer = art.GetComponentInChildren<Renderer>(true) ?? throw new Exception(artName + " has no renderer");
+            var collider = art.GetComponentInChildren<Collider>(true) ?? throw new Exception(artName + " has no collider");
+            if (!collider.enabled) throw new Exception(artName + " collider is off");
+            int axis = 0; float best = -1f;
+            for (int i = 0; i < 3; i++)
+            {
+                var local = Vector3.zero; local[i] = 1f;
+                float up = Mathf.Abs(art.TransformDirection(local).y);
+                if (up > best) { best = up; axis = i; }
+            }
+            if (best < .999f) throw new Exception($"{artName}: no local axis is world up ({best:F4})");
+            var b = renderer.bounds;
+            float ratio = Mathf.Clamp01((b.max.y - exit.Top) / b.size.y);
+            var serialized = new SerializedObject(component);
+            serialized.FindProperty("art").objectReferenceValue = art;
+            serialized.FindProperty("artCollider").objectReferenceValue = collider;
+            serialized.FindProperty("artClosedPosition").vector3Value = art.position;
+            serialized.FindProperty("artClosedScale").vector3Value = art.localScale;
+            serialized.FindProperty("heightAxis").intValue = axis;
+            serialized.FindProperty("artTop").floatValue = b.max.y;
+            serialized.FindProperty("openRatio").floatValue = ratio;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            // Fit against the measured opening (the escape box is the opening's): report, never change.
+            float wallInner = exit.WallZ - exit.Sign * exit.Thickness * .5f, wallOuter = exit.OuterZ;
+            Log(exit, $"art {artName} bounds x {b.min.x:F3}..{b.max.x:F3} y {b.min.y:F3}..{b.max.y:F3} z {b.min.z:F3}..{b.max.z:F3}; " +
+                      $"opening x {exit.Left:F3}..{exit.Right:F3} y {exit.FloorY:F3}..{exit.Top:F3}, wall z {Mathf.Min(wallInner, wallOuter):F3}..{Mathf.Max(wallInner, wallOuter):F3}; " +
+                      $"covers width {(b.min.x <= exit.Left && b.max.x >= exit.Right)}, covers height {(b.min.y <= exit.FloorY + .01f && b.max.y >= exit.Top)}, " +
+                      $"overhang x {exit.Left - b.min.x:F3}/{b.max.x - exit.Right:F3}, inside-the-room depth {Mathf.Max(0f, exit.Sign * (wallInner - (exit.Sign > 0 ? b.min.z : b.max.z))):F3}, " +
+                      $"past the outer face {Mathf.Max(0f, exit.Sign * ((exit.Sign > 0 ? b.max.z : b.min.z) - wallOuter)):F3}; height axis {axis}, open ratio {ratio:F3} (rolled-up bottom at {b.max.y - ratio * b.size.y:F3}); collider {collider.GetType().Name}");
         }
 
         // Outside floor and walls (전실): copies of the next room's floor part and the nearest wall part, `depth` + the player capsule's

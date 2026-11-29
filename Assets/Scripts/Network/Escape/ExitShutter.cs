@@ -4,13 +4,14 @@ using UnityEngine;
 
 namespace Marco.Network.Escape
 {
-    // [11-29 V93] 기획서 10.5 · 연출 2.x "출구 오브젝트": the exit shutter on the map's exit door (Exterior_Shutter_3, fitted to the
-    // measured opening by ExitShutterSceneBuilder). It reads only the existing gate state (NetworkRound.GateOpen, the gateOpen
-    // SyncVar — the same on the server and on every client, late joiners included):
-    //   closed — the leaf covers the opening, the blocker collider stops everyone (approval ③), no glow;
-    //   open   — the blocker is off at once, the leaf rolls up over RiseSeconds and the gap shows the exit surface in the exit green (#40A669, 16.2 — a surface
-    //            colour, not a light). The gate latches on the server (6.1-2), so a backflow never closes it; only a new round
-    //            (gateOpen back to false) closes the shutter again.
+    // [11-29 V93 · V94] 기획서 10.5 · 연출 2.x "출구 오브젝트": the exit shutter on the map's exit door — the map's own shutter model
+    // (Assets/Object/셔터2.fbx, one instance per exit; V94 replaces the Exterior_Shutter_3 leaf of V93). It reads only the existing
+    // gate state (NetworkRound.GateOpen, the gateOpen SyncVar — the same on the server and on every client, late joiners included):
+    //   closed — the model covers the opening and its MeshCollider stops everyone (approval ③), no glow;
+    //   open   — the model rolls up over RiseSeconds (its bottom edge rises to the opening's top; the part above the opening stays,
+    //            hidden in the header), then its MeshCollider goes off; the gap shows the exit surface in the exit green (#40A669, 16.2
+    //            — a surface colour, not a light). The gate latches on the server (6.1-2), so a backflow never closes it; only a new
+    //            round (gateOpen back to false) closes the shutter again.
     // Seen already open on its first frame (a late join) it is drawn open with no motion.
     // The escape box (approval ②): outside the wall's outer face, as wide and as tall as the opening, `depth` deep (the caller passes
     // the existing 2.0 m range). ExitView.AnyInEscapeBox is the one test the server and the owner's request both use.
@@ -22,11 +23,14 @@ namespace Marco.Network.Escape
         private static readonly Dictionary<ExitId, ExitShutter> shutters = new();
 
         [SerializeField] private ExitId id;
-        [SerializeField] private Transform leaf;
-        [SerializeField] private Collider blocker;
+        [SerializeField] private Transform art;
+        [SerializeField] private Collider artCollider;
         [SerializeField] private Renderer openSurface;
-        // Leaf pose in its parent's space: closed covers the opening, open is the prefab's own raised pose.
-        [SerializeField] private Vector3 leafClosedPosition, leafClosedScale, leafOpenPosition, leafOpenScale;
+        // The model's closed pose (world position, local scale), which local axis is world up, its top (world y) and the height
+        // ratio left when open: (model top − opening top) / model height — all measured by ExitShutterSceneBuilder.
+        [SerializeField] private Vector3 artClosedPosition, artClosedScale;
+        [SerializeField] private int heightAxis;
+        [SerializeField] private float artTop, openRatio = 1f;
         // World: bottom centre of the opening on the wall's outer face, the horizontal outward unit, the opening's width and height.
         [SerializeField] private Vector3 boxOrigin;
         [SerializeField] private Vector3 outward = Vector3.forward;
@@ -84,12 +88,19 @@ namespace Marco.Network.Escape
 
         private void Apply(bool open, float t)
         {
-            if (blocker != null && blocker.enabled == open) blocker.enabled = !open;
+            if (artCollider != null)
+            {
+                bool solid = !(open && t >= 1f);   // off only once the model has rolled up
+                if (artCollider.enabled != solid) artCollider.enabled = solid;
+            }
             if (openSurface != null && openSurface.enabled != open) openSurface.enabled = open;
-            if (leaf == null) return;
+            if (art == null) return;
             float eased = t * t * (3f - 2f * t);
-            leaf.localPosition = Vector3.Lerp(leafClosedPosition, leafOpenPosition, eased);
-            leaf.localScale = Vector3.Lerp(leafClosedScale, leafOpenScale, eased);
+            float ratio = Mathf.Lerp(1f, openRatio, eased);
+            var scale = artClosedScale; scale[heightAxis] *= ratio;
+            art.localScale = scale;
+            var position = artClosedPosition; position.y = artTop + (artClosedPosition.y - artTop) * ratio;   // the top edge stays
+            art.position = position;
         }
     }
 }
