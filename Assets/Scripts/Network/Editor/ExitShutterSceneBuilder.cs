@@ -20,8 +20,9 @@ namespace Marco.Network.Editor
     //     footstep surface, occlusion and tag rules are those of the room — and the exit surface on its far wall (#40A669, 16.2).
     // blocker (approval ③): the closed-shutter collider in each opening and the escape box (approval ②) on ExitShutter.
     // Every size is measured from the scene: opening = between the jambs, floor to header; wall thickness = the jamb's;
-    // outside depth = the escape depth (NetworkRound interactRange, 2.0 m) + the player capsule's radius and skin, so a player
-    // can stand anywhere in the box.
+    // outside depth = the escape depth (NetworkRound interactRange, 2.0 m) + the player capsule's radius, so a player pressed
+    // against the far wall is still inside the box.
+    // vestibule (V93 후속): rebuilds the outside at that depth (the first build added the capsule skin too — 2.40 m).
     public static class ExitShutterSceneBuilder
     {
         private const string MapScene = "Assets/Scenes/Maps/IndoorPool_v1_2.unity";
@@ -64,7 +65,8 @@ namespace Marco.Network.Editor
                 {
                     if (stage == "shutter") BuildShutter(exit, depth);
                     else if (stage == "blocker") BuildBlocker(exit, depth);
-                    else throw new Exception("-exitStage must be shutter or blocker");
+                    else if (stage == "vestibule") RebuildOutside(exit, depth);
+                    else throw new Exception("-exitStage must be shutter, blocker or vestibule");
                 }
                 EditorSceneManager.MarkSceneDirty(map);
                 if (!EditorSceneManager.SaveScene(map)) throw new Exception("map scene not saved");
@@ -160,15 +162,35 @@ namespace Marco.Network.Editor
             var closedScale = new Vector3(openScale.x, prefabHeight, openScale.z);
             leaf.localPosition = closedPosition; leaf.localScale = closedScale;
 
-            // Outside floor and walls: copies of the next room's floor part and the nearest wall part.
-            float radius = PlayerRadius(out float skin);
-            float outside = depth + radius + skin;
+            var surfaceRenderer = BuildOutside(exit, depth);
+
+            var component = door.gameObject.AddComponent<ExitShutter>();
+            var serialized = new SerializedObject(component);
+            serialized.FindProperty("id").enumValueIndex = (int)exit.Id;
+            serialized.FindProperty("leaf").objectReferenceValue = leaf;
+            serialized.FindProperty("openSurface").objectReferenceValue = surfaceRenderer;
+            serialized.FindProperty("leafClosedPosition").vector3Value = closedPosition;
+            serialized.FindProperty("leafClosedScale").vector3Value = closedScale;
+            serialized.FindProperty("leafOpenPosition").vector3Value = openPosition;
+            serialized.FindProperty("leafOpenScale").vector3Value = openScale;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Log(exit, $"shutter scale {shutter.transform.localScale:F3}");
+        }
+
+        // Outside floor and walls (전실): copies of the next room's floor part and the nearest wall part, `depth` + the player capsule's
+        // radius deep — a player pressed against the far wall still has the centre inside the escape box (≤ depth). Its far wall is
+        // collision only: the exit surface is its inner face. Returns the surface renderer (off: no glow while closed).
+        private static Renderer BuildOutside(Exit exit, float depth)
+        {
+            var door = exit.DoorRoot;
+            float radius = PlayerRadius();
+            float outside = depth + radius;
             var floorPart = GameObject.Find(exit.Floor);
             var wallPart = NearestWall(new Vector3(exit.CentreX, 2f, exit.WallZ), door);
             float floorThickness = floorPart.transform.Find("Collision").GetComponent<Collider>().bounds.size.y;
             float wallThickness = wallPart.transform.Find("Collision").GetComponent<Collider>().bounds.size.z;
             float wallHeight = wallPart.transform.Find("Collision").GetComponent<Collider>().bounds.size.y;
-            var root = new GameObject($"ExitVestibule_{(exit.Id == ExitId.StaffDoor ? 1 : 2)}").transform;
+            var root = new GameObject(VestibuleName(exit)).transform;
             root.SetParent(door.parent, false);
             float zOut = exit.OuterZ, s = exit.Sign;
             Copy(floorPart, root, "Floor",
@@ -178,7 +200,6 @@ namespace Marco.Network.Editor
                 Copy(wallPart, root, side < 0 ? "WallLeft" : "WallRight",
                     new Vector3(exit.CentreX + side * (exit.Width + wallThickness) * .5f, exit.FloorY + wallHeight * .5f, zOut + s * outside * .5f),
                     new Vector3(wallThickness, wallHeight, outside), true);
-            // The far wall is collision only: its inner face is the exit surface.
             Copy(wallPart, root, "WallFar",
                 new Vector3(exit.CentreX, exit.FloorY + wallHeight * .5f, zOut + s * (outside + wallThickness * .5f)),
                 new Vector3(exit.Width + 2f * wallThickness, wallHeight, wallThickness), false);
@@ -194,20 +215,28 @@ namespace Marco.Network.Editor
             surfaceRenderer.sharedMaterial = SurfaceMaterialAsset();
             surfaceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             surfaceRenderer.receiveShadows = false;
-            surfaceRenderer.enabled = false;   // no glow while closed (ExitShutter shows it once the gate is open)
+            surfaceRenderer.enabled = false;
+            Log(exit, $"outside depth {outside:F2} (= {depth} + {radius}), floor copy of {floorPart.name}, walls copy of {wallPart.name} " +
+                      $"(thickness {wallThickness:F2}, height {wallHeight:F2})");
+            return surfaceRenderer;
+        }
 
-            var component = door.gameObject.AddComponent<ExitShutter>();
+        private static string VestibuleName(Exit exit) => $"ExitVestibule_{(exit.Id == ExitId.StaffDoor ? 1 : 2)}";
+
+        // [11-29 V93 후속] rebuilds the outside (전실) and its exit surface at the corrected depth (escape depth + radius; was + skin too,
+        // which left a player against the far wall at about 2.05 m — outside the 2.0 m box).
+        private static void RebuildOutside(Exit exit, float depth)
+        {
+            var door = exit.DoorRoot;
+            var component = door.GetComponent<ExitShutter>() ?? throw new Exception(exit.Door + ": run -exitStage shutter first");
+            var old = door.parent.Find(VestibuleName(exit)) ?? throw new Exception("missing " + VestibuleName(exit));
+            Object.DestroyImmediate(old.gameObject);
+            var oldSurface = door.Find("ExitOpenSurface") ?? throw new Exception("missing ExitOpenSurface");
+            Object.DestroyImmediate(oldSurface.gameObject);
+            var surfaceRenderer = BuildOutside(exit, depth);
             var serialized = new SerializedObject(component);
-            serialized.FindProperty("id").enumValueIndex = (int)exit.Id;
-            serialized.FindProperty("leaf").objectReferenceValue = leaf;
             serialized.FindProperty("openSurface").objectReferenceValue = surfaceRenderer;
-            serialized.FindProperty("leafClosedPosition").vector3Value = closedPosition;
-            serialized.FindProperty("leafClosedScale").vector3Value = closedScale;
-            serialized.FindProperty("leafOpenPosition").vector3Value = openPosition;
-            serialized.FindProperty("leafOpenScale").vector3Value = openScale;
             serialized.ApplyModifiedPropertiesWithoutUndo();
-            Log(exit, $"shutter scale {shutter.transform.localScale:F3}, outside depth {outside:F2} (= {depth} + {radius} + {skin}), " +
-                      $"floor copy of {floorPart.name}, walls copy of {wallPart.name} (thickness {wallThickness:F2}, height {wallHeight:F2})");
         }
 
         private static void BuildBlocker(Exit exit, float depth)
@@ -279,12 +308,10 @@ namespace Marco.Network.Editor
             return best ?? throw new Exception("no wall next to " + door.name);
         }
 
-        private static float PlayerRadius(out float skin)
+        private static float PlayerRadius()
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefab) ?? throw new Exception("missing " + PlayerPrefab);
-            var controller = prefab.GetComponent<CharacterController>();
-            skin = controller.skinWidth;
-            return controller.radius;
+            return prefab.GetComponent<CharacterController>().radius;
         }
 
         private static Material SurfaceMaterialAsset()
