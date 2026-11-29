@@ -107,7 +107,9 @@ namespace Marco.Network.Lobby
 
         private void OnGUI()
         {
-            if (Marco.Network.Settings.SettingsMenu.IsOpen) return;   // the settings window (uGUI) is on top
+            // the settings window (uGUI) is on top once shown; until then the lobby keeps drawing so the frame the window
+            // captures as its backdrop is the lobby, not the scene camera's view of the map [11-29 V90]
+            if (Marco.Network.Settings.SettingsMenu.IsShown) return;
             if (intro != null && intro.IsPlaying) return;
             if (!IsOpen)
             {

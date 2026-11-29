@@ -23,6 +23,9 @@ namespace Marco.Network.Settings
     public sealed class SettingsMenu : MonoBehaviour
     {
         public static bool IsOpen { get; private set; }
+        // [11-29 V90] true once the window is actually on screen (after the backdrop frame was captured). The lobby keeps
+        // drawing itself until then, so the captured frame is the lobby as it was, not the bare scene camera under it.
+        public static bool IsShown => instance != null && instance.menuRoot != null && instance.menuRoot.activeSelf;
         private static SettingsMenu instance;
         private static bool hooked;
 
@@ -40,6 +43,7 @@ namespace Marco.Network.Settings
         private RawImage blur;
         private Image dim;
         private RenderTexture blurTexture;
+        private Texture2D snapshot;   // [11-29 V90] 홈 · 대기방 backdrop (MakeSnapshot)
         private Coroutine capture;
         private Text confirmText, tooltipText, fpsText;
         private readonly System.Collections.Generic.List<Text> notices = new();   // "게임은 멈추지 않습니다": in-game only [11-26 V87]
@@ -243,11 +247,8 @@ namespace Marco.Network.Settings
             // Only an open window in a running round (InGame) gets the blurred, dimmed backdrop and "게임은 멈추지 않습니다".
             bool inGame = InGame();
             bool blurred = false;
-            if (inGame)
-            {
-                try { blurred = MakeBlur(); }
-                catch (Exception exception) { SettingsRuntime.Report("blur", exception); ReleaseBlur(); }
-            }
+            try { blurred = inGame ? MakeBlur() : MakeSnapshot(); }
+            catch (Exception exception) { SettingsRuntime.Report("blur", exception); ReleaseBlur(); }
             capture = null;
             if (!IsOpen) { ReleaseBlur(); yield break; }
             blur.enabled = blurred;
@@ -265,6 +266,18 @@ namespace Marco.Network.Settings
             if (lobby != null && lobby.IsOpen) return false;
             var round = NetworkRound.Instance;
             return round != null && round.Mode != RoundMode.NotStarted && NetworkPlayer.Local != null;
+        }
+
+        // [11-29 V90] 홈 · 대기방: the frame under the window kept as it was (full size, not blurred), so the lobby stays
+        // visible behind the window instead of the scene camera's view of the map.
+        private bool MakeSnapshot()
+        {
+            ReleaseBlur();
+            var shot = ScreenCapture.CaptureScreenshotAsTexture();
+            if (shot == null) return false;
+            snapshot = shot;
+            blur.texture = shot;
+            return true;
         }
 
         // Screen at 1/2 → 1/4 → 1/8, the last one shown stretched with bilinear filtering (no new shader).
@@ -295,6 +308,7 @@ namespace Marco.Network.Settings
         {
             if (blur != null) { blur.texture = null; blur.enabled = false; }
             if (blurTexture != null) { blurTexture.Release(); Destroy(blurTexture); blurTexture = null; }
+            if (snapshot != null) { Destroy(snapshot); snapshot = null; }
         }
 
         private void CloseAll()
