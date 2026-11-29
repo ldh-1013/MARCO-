@@ -1,20 +1,18 @@
 using System.Collections.Generic;
-using Marco.Network.Round;
 using UnityEngine;
 
 namespace Marco.Network.Escape
 {
     public enum ExitId : byte { MainGate, StaffDoor }
 
-    // Placeholder exit (tall cube). Red while the gate is closed, green once it opens.
-    // Also the position source for the server's escape range check.
+    // The exit's game point (on the GamePoints marker, 1.5 m up): the source of the gate and closing-phase exit pulses, and the
+    // position source for the server's escape range check.
+    // [11-29 V93] The placeholder cube is gone — the exit is drawn by the map's shutter (ExitShutter).
     public sealed class ExitView : MonoBehaviour
     {
         private static readonly Dictionary<ExitId, ExitView> views = new();
-        private static readonly Color closedColor = new(0.5f, 0.1f, 0.1f);
 
         [SerializeField] private ExitId id;
-        [SerializeField] private Renderer body;
 
         public ExitId Id => id;
         public static IEnumerable<ExitView> All => views.Values;
@@ -39,12 +37,6 @@ namespace Marco.Network.Escape
         private void OnDisable()
         {
             if (views.TryGetValue(id, out var view) && view == this) views.Remove(id);
-        }
-
-        private void Update()
-        {
-            var round = NetworkRound.Instance;
-            body.material.color = round != null && round.GateOpen ? Color.green : closedColor;
         }
     }
 }

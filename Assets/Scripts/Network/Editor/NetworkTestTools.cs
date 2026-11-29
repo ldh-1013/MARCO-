@@ -109,8 +109,8 @@ namespace Marco.Network.Editor
             }
 
             for (var id = ValveId.A; id <= ValveId.E; id++) CreateValve(id, new Vector3(-8 + 4 * (int)id, 0.5f, 8));
-            CreateExit(ExitId.MainGate, new Vector3(0, 1.5f, -14), new Vector3(3, 3, 0.5f));
-            CreateExit(ExitId.StaffDoor, new Vector3(14, 1.5f, 0), new Vector3(0.5f, 3, 2));
+            CreateExit(ExitId.MainGate, new Vector3(0, 1.5f, -14));
+            CreateExit(ExitId.StaffDoor, new Vector3(14, 1.5f, 0));
             CreateDrainHatch(DrainHatchId.First, new Vector3(-14, 0.05f, -8));
             CreateDrainHatch(DrainHatchId.Second, new Vector3(-14, 0.05f, 8));
             SaveWithRound(scene, ScenePath, RoundSceneId);
@@ -270,18 +270,15 @@ namespace Marco.Network.Editor
             return body;
         }
 
-        // Tall cube without a collider so players can walk into it to escape.
-        internal static GameObject CreateExit(ExitId id, Vector3 position, Vector3 size)
+        // The exit's game point only (no placeholder cube since 11-29 V93 — the map's shutter draws the exit).
+        internal static GameObject CreateExit(ExitId id, Vector3 position)
         {
-            var body = CreatePrimitive(PrimitiveType.Cube, $"Exit {id}");
-            Object.DestroyImmediate(body.GetComponent<BoxCollider>());
+            var body = new GameObject($"Exit {id}");
             body.transform.position = position;
-            body.transform.localScale = size;
 
             var view = body.AddComponent<ExitView>();
             var serialized = new SerializedObject(view);
             serialized.FindProperty("id").enumValueIndex = (int)id;
-            serialized.FindProperty("body").objectReferenceValue = body.GetComponent<Renderer>();
             serialized.ApplyModifiedPropertiesWithoutUndo();
             return body;
         }

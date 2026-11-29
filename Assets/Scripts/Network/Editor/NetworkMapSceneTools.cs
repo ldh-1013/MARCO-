@@ -125,9 +125,9 @@ namespace Marco.Network.Editor
                 hiddenRoots.Add(ValvePipes[(int)id].mapPipe);
             }
             EditorSceneManager.CloseScene(map, true);
-            var exitSize = new Vector3(3, 3, 0.5f);  // both exits sit in walls running along X
-            Anchor(NetworkTestTools.CreateExit(ExitId.StaffDoor, Vector3.zero, exitSize), "Exit_1", new Vector3(0, 1.5f, 0));
-            Anchor(NetworkTestTools.CreateExit(ExitId.MainGate, Vector3.zero, exitSize), "Exit_2", new Vector3(0, 1.5f, 0));
+            // [11-29 V93] game points only — the map's shutters (ExitShutterSceneBuilder) draw the exits
+            Anchor(NetworkTestTools.CreateExit(ExitId.StaffDoor, Vector3.zero), "Exit_1", new Vector3(0, 1.5f, 0));
+            Anchor(NetworkTestTools.CreateExit(ExitId.MainGate, Vector3.zero), "Exit_2", new Vector3(0, 1.5f, 0));
             Anchor(CreateMapDrainHatch(DrainHatchId.First), "Drain_1", Vector3.zero);
             Anchor(CreateMapDrainHatch(DrainHatchId.Second), "Drain_2", Vector3.zero);
             hidden.Add("Drain_1");
