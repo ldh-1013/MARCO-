@@ -28,6 +28,6 @@ Material:
     - _MarcoClickerTerrain: 0
     - _UseCut: 0
     m_Colors:
-    - _BaseColor: {r: 0.9098039, g: 0.9098039, b: 0.9098039, a: 1}
+    - _BaseColor: {r: 0.36392158, g: 0.36392158, b: 0.36392158, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -35,7 +35,12 @@ namespace Marco.Network.Editor
     // whiteroom (V102): the outside's five surfaces (floor, two side walls, far wall, ceiling) take a plain white matte material —
     //   #E8E8E8 on the map's own lit surface shader (PoolV12/BlockoutSurface: shown only in voice light and flashes, with its fixed
     //   per-face shade, so corners read without any Light). No glow of their own (the V97 · V100 glow is gone).
-    // The stages run once, in order; shutter · blocker · vestibule · art · white are kept for the record and refuse to run again.
+    // albedo (V103): the white room's base colour is derived so that the brightest voice light gives the room exactly #E8E8E8 on
+    //   screen: base = #E8E8E8 ÷ (voice light intensityMax × light colour × the shader's brightest face shade), all read at build time
+    //   — intensityMax · worldLightColor from the player prefab's MicrophoneVisionController, the face shade "a + b" from the
+    //   BlockoutSurface source ("shade=a+b*saturate(…)"). Gamma colour space, so the shader's product is the screen value. The clicker
+    //   flash uses the same intensityMax × envelope (≤ 1), so it stays at or under #E8E8E8 too.
+    // The stages run once, in order; shutter · blocker · vestibule · art · white · whiteroom are kept for the record and refuse to run again.
     public static class ExitShutterSceneBuilder
     {
         private const string MapScene = "Assets/Scenes/Maps/IndoorPool_v1_2.unity";
@@ -77,12 +82,13 @@ namespace Marco.Network.Editor
                 foreach (var exit in Exits)
                 {
                     if (stage == "survey") Survey(exit);
-                    else if (stage == "whiteroom") BuildWhiteRoom(exit);
-                    else if (stage == "white" || stage == "art" || stage == "shutter" || stage == "blocker" || stage == "vestibule")
+                    else if (stage == "albedo") { if (exit == Exits[0]) WhiteRoomAlbedo(); }
+                    else if (stage == "white" || stage == "whiteroom" || stage == "art" || stage == "shutter" || stage == "blocker" || stage == "vestibule")
                         throw new Exception($"-exitStage {stage} is history (already applied)");
-                    else throw new Exception("-exitStage must be survey or whiteroom");
+                    else throw new Exception("-exitStage must be survey or albedo");
                 }
                 if (stage == "survey") { Debug.Log("[ExitShutterSceneBuilder] stage survey PASS (read only, nothing saved)"); EditorApplication.Exit(0); return; }
+                if (stage == "albedo") { AssetDatabase.SaveAssets(); Debug.Log("[ExitShutterSceneBuilder] stage albedo PASS (material only, scenes untouched)"); EditorApplication.Exit(0); return; }
                 EditorSceneManager.MarkSceneDirty(map);
                 if (!EditorSceneManager.SaveScene(map)) throw new Exception("map scene not saved");
 
@@ -240,6 +246,32 @@ namespace Marco.Network.Editor
 
         private static readonly Color32 ExitGlow = new(0xE8, 0xE8, 0xE8, 0xFF);   // 기획서 16.2 환경 파문 색 (출구 오브젝트)
         private const string WhiteRoomMaterial = "Assets/Materials/Network/ExitRoomWhite.mat";
+
+        private const string BlockoutShaderPath = "Assets/Maps/PoolV12/Shaders/BlockoutSurface.shader";
+
+        private static void WhiteRoomAlbedo()
+        {
+            if (PlayerSettings.colorSpace != ColorSpace.Gamma) throw new Exception("colour space is not Gamma — the derivation assumes the shader product is the screen value");
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefab) ?? throw new Exception("missing " + PlayerPrefab);
+            var mic = prefab.GetComponentsInChildren<MonoBehaviour>(true).FirstOrDefault(m => m != null && m.GetType().FullName == "Marco.Network.Vision.MicrophoneVisionController")
+                      ?? throw new Exception("no MicrophoneVisionController on " + PlayerPrefab);
+            var so = new SerializedObject(mic);
+            float intensityMax = so.FindProperty("intensityMax").floatValue;
+            Color lightColor = so.FindProperty("worldLightColor").colorValue;
+            string shaderText = System.IO.File.ReadAllText(BlockoutShaderPath);
+            var match = System.Text.RegularExpressions.Regex.Match(shaderText, @"shade\s*=\s*([0-9.]+)\s*\+\s*([0-9.]+)\s*\*\s*saturate");
+            if (!match.Success) throw new Exception("face shade not found in " + BlockoutShaderPath);
+            float shadeMax = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + float.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            Color target = ExitGlow;   // #E8E8E8
+            var base_ = new Color(target.r / (intensityMax * lightColor.r * shadeMax), target.g / (intensityMax * lightColor.g * shadeMax),
+                                  target.b / (intensityMax * lightColor.b * shadeMax), 1f);
+            var material = AssetDatabase.LoadAssetAtPath<Material>(WhiteRoomMaterial) ?? throw new Exception("missing " + WhiteRoomMaterial);
+            material.SetColor("_BaseColor", base_);
+            EditorUtility.SetDirty(material);
+            var lit = new Color(base_.r * intensityMax * lightColor.r * shadeMax, base_.g * intensityMax * lightColor.g * shadeMax, base_.b * intensityMax * lightColor.b * shadeMax);
+            Debug.Log($"[ExitShutterSceneBuilder] albedo: intensityMax {intensityMax} · worldLightColor {lightColor} ({PlayerPrefab}) · shadeMax {shadeMax} ({BlockoutShaderPath} \"shade={match.Groups[1].Value}+{match.Groups[2].Value}*…\") " +
+                      $"→ base {base_.r:F5} ({base_.r * 255f:F2}/255) · brightest lit {lit.r:F5} = {lit.r * 255f:F2}/255 (#E8E8E8 = 232); darkest face at the brightest light {base_.r * intensityMax * lightColor.r * float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * 255f:F1}/255");
+        }
 
         private static void BuildWhiteRoom(Exit exit)
         {
