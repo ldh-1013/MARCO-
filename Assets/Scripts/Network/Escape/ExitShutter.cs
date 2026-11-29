@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Marco.Network.Player;
 using Marco.Network.Round;
 using UnityEngine;
 
@@ -9,11 +10,14 @@ namespace Marco.Network.Escape
     // gate state (NetworkRound.GateOpen, the gateOpen SyncVar — the same on the server and on every client, late joiners included):
     //   closed — the model covers the opening and its MeshCollider stops everyone (approval ③), no glow;
     //   open   — the model rolls up over RiseSeconds (its bottom edge rises to the opening's top; the part above the opening stays,
-    //            hidden in the header), then its MeshCollider goes off. [V97] The outside (전실 — floor, walls, ceiling, a closed tube
-    //            the opening's size) turns into the exit glow: its surfaces take the glow material (#E8E8E8, 16.2 환경 파문 색 — a flat
-    //            surface colour that ignores the microphone light, not a light source) brightening from black with the roll-up, so
-    //            what lies beyond the door is a white blank. The gate latches on the server (6.1-2), so a backflow never closes it;
-    //            only a new round (gateOpen back to false) closes the shutter and puts the outside's own materials back (no glow).
+    //            hidden in the header), then its MeshCollider goes off. The gate latches on the server (6.1-2), so a backflow never
+    //            closes it; only a new round (gateOpen back to false) closes the shutter again.
+    // [V100] The outside (전실 — floor, walls, ceiling, a closed tube the opening's size) glows white (#E8E8E8, 16.2 환경 파문 색 — a
+    // flat surface colour that ignores the microphone light, not a light source) ONLY on the local player's own screen and only while
+    // that player, alive, stands in this exit's escape box with the gate open (the same Contains the escape uses, read only). Seen from
+    // anywhere else — through the open gap, from the doorway, on another player's or an Echo's screen — the outside keeps its own
+    // materials and the darkness rules of every other surface. Entering, the glow rises from black over RiseSeconds; leaving, it falls
+    // back the same way (no separate fade time). (V97 lit it for everyone once the gate opened — withdrawn 11-30.)
     // Seen already open on its first frame (a late join) it is drawn open with no motion.
     // The escape box (approval ②): outside the wall's outer face, as wide and as tall as the opening, `depth` deep (the caller passes
     // the existing 2.0 m range). ExitView.AnyInEscapeBox is the one test the server and the owner's request both use.
@@ -42,7 +46,7 @@ namespace Marco.Network.Escape
         private Material glowInstance;
         private Material[][] ownMaterials;
         private bool glowing;
-        private float progress;
+        private float progress, glowProgress;
         private bool seenClosed;
 
         public ExitId Id => id;
@@ -74,6 +78,8 @@ namespace Marco.Network.Escape
             shutters[id] = this;
             seenClosed = false;
             progress = 0f;
+            glowProgress = 0f;
+            Glow(false, 0f);
             Apply(false, 0f);
         }
 
@@ -90,10 +96,20 @@ namespace Marco.Network.Escape
             else if (!seenClosed) progress = 1f;
             else progress = Mathf.MoveTowards(progress, 1f, Time.deltaTime / RiseSeconds);
             Apply(open, progress);
+            bool inside = open && LocalInside(round);
+            glowProgress = Mathf.MoveTowards(glowProgress, inside ? 1f : 0f, Time.deltaTime / RiseSeconds);
+            Glow(glowProgress > 0f, glowProgress);
         }
 
-        // The outside's surfaces wear the glow (one runtime copy of the material per exit) while the gate is open; its colour rises
-        // from black to the glow colour with the roll-up (the same RiseSeconds — no separate fade time).
+        // This machine's own player, alive (not an Echo, an escapee or a spectator), in this exit's escape box.
+        private bool LocalInside(NetworkRound round)
+        {
+            var me = NetworkPlayer.Local;
+            return me != null && round != null && me.Status == PlayerStatus.Alive && Contains(me.transform.position, round.InteractRange);
+        }
+
+        // The outside's surfaces wear the glow (one runtime copy of the material per exit) while `t` > 0; its colour goes from black
+        // to the glow colour with `t` (smoothstep).
         private void Glow(bool open, float t)
         {
             if (glowRenderers == null || glowRenderers.Length == 0 || glowMaterial == null) return;
@@ -129,7 +145,6 @@ namespace Marco.Network.Escape
                 bool solid = !(open && t >= 1f);   // off only once the model has rolled up
                 if (artCollider.enabled != solid) artCollider.enabled = solid;
             }
-            Glow(open, t);
             if (art == null) return;
             float eased = t * t * (3f - 2f * t);
             float ratio = Mathf.Lerp(1f, openRatio, eased);
