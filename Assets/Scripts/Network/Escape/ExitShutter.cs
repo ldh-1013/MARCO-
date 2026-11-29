@@ -9,9 +9,11 @@ namespace Marco.Network.Escape
     // gate state (NetworkRound.GateOpen, the gateOpen SyncVar — the same on the server and on every client, late joiners included):
     //   closed — the model covers the opening and its MeshCollider stops everyone (approval ③), no glow;
     //   open   — the model rolls up over RiseSeconds (its bottom edge rises to the opening's top; the part above the opening stays,
-    //            hidden in the header), then its MeshCollider goes off; the gap shows the exit surface in the exit green (#40A669, 16.2
-    //            — a surface colour, not a light). The gate latches on the server (6.1-2), so a backflow never closes it; only a new
-    //            round (gateOpen back to false) closes the shutter again.
+    //            hidden in the header), then its MeshCollider goes off. [V97] The outside (전실 — floor, walls, ceiling, a closed tube
+    //            the opening's size) turns into the exit glow: its surfaces take the glow material (#E8E8E8, 16.2 환경 파문 색 — a flat
+    //            surface colour that ignores the microphone light, not a light source) brightening from black with the roll-up, so
+    //            what lies beyond the door is a white blank. The gate latches on the server (6.1-2), so a backflow never closes it;
+    //            only a new round (gateOpen back to false) closes the shutter and puts the outside's own materials back (no glow).
     // Seen already open on its first frame (a late join) it is drawn open with no motion.
     // The escape box (approval ②): outside the wall's outer face, as wide and as tall as the opening, `depth` deep (the caller passes
     // the existing 2.0 m range). ExitView.AnyInEscapeBox is the one test the server and the owner's request both use.
@@ -25,7 +27,8 @@ namespace Marco.Network.Escape
         [SerializeField] private ExitId id;
         [SerializeField] private Transform art;
         [SerializeField] private Collider artCollider;
-        [SerializeField] private Renderer openSurface;
+        [SerializeField] private Renderer[] glowRenderers;
+        [SerializeField] private Material glowMaterial;
         // The model's closed pose (world position, local scale), which local axis is world up, its top (world y) and the height
         // ratio left when open: (model top − opening top) / model height — all measured by ExitShutterSceneBuilder.
         [SerializeField] private Vector3 artClosedPosition, artClosedScale;
@@ -36,6 +39,9 @@ namespace Marco.Network.Escape
         [SerializeField] private Vector3 outward = Vector3.forward;
         [SerializeField] private float width, height;
 
+        private Material glowInstance;
+        private Material[][] ownMaterials;
+        private bool glowing;
         private float progress;
         private bool seenClosed;
 
@@ -86,6 +92,36 @@ namespace Marco.Network.Escape
             Apply(open, progress);
         }
 
+        // The outside's surfaces wear the glow (one runtime copy of the material per exit) while the gate is open; its colour rises
+        // from black to the glow colour with the roll-up (the same RiseSeconds — no separate fade time).
+        private void Glow(bool open, float t)
+        {
+            if (glowRenderers == null || glowRenderers.Length == 0 || glowMaterial == null) return;
+            if (ownMaterials == null)
+            {
+                ownMaterials = new Material[glowRenderers.Length][];
+                for (int i = 0; i < glowRenderers.Length; i++) ownMaterials[i] = glowRenderers[i] != null ? glowRenderers[i].sharedMaterials : null;
+            }
+            if (open != glowing)
+            {
+                glowing = open;
+                if (open && glowInstance == null) glowInstance = new Material(glowMaterial) { name = glowMaterial.name + " (exit glow)" };
+                for (int i = 0; i < glowRenderers.Length; i++)
+                {
+                    var r = glowRenderers[i]; if (r == null || ownMaterials[i] == null) continue;
+                    if (open) { var mats = new Material[ownMaterials[i].Length]; for (int k = 0; k < mats.Length; k++) mats[k] = glowInstance; r.sharedMaterials = mats; }
+                    else r.sharedMaterials = ownMaterials[i];
+                }
+            }
+            if (open && glowInstance != null)
+                glowInstance.SetColor("_BaseColor", Color.Lerp(Color.black, glowMaterial.GetColor("_BaseColor"), t * t * (3f - 2f * t)));
+        }
+
+        private void OnDestroy()
+        {
+            if (glowInstance != null) Destroy(glowInstance);
+        }
+
         private void Apply(bool open, float t)
         {
             if (artCollider != null)
@@ -93,7 +129,7 @@ namespace Marco.Network.Escape
                 bool solid = !(open && t >= 1f);   // off only once the model has rolled up
                 if (artCollider.enabled != solid) artCollider.enabled = solid;
             }
-            if (openSurface != null && openSurface.enabled != open) openSurface.enabled = open;
+            Glow(open, t);
             if (art == null) return;
             float eased = t * t * (3f - 2f * t);
             float ratio = Mathf.Lerp(1f, openRatio, eased);

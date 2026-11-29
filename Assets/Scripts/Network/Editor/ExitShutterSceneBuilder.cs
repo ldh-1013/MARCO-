@@ -26,7 +26,13 @@ namespace Marco.Network.Editor
     // art (V94): the map's own shutter models (Assets/Object/셔터2.fbx — "셔터2 (1)" at exit 1, "셔터2" at the main gate) become the
     //   exit shutters: the Exterior_Shutter_3 leaf and the ShutterBlocker box of V93 are removed, ExitShutter drives the model and its
     //   MeshCollider. The model is measured against the opening and any mismatch is logged (the escape box is not changed).
-    // The stages run once, in order; shutter · blocker · vestibule are kept for the record and refuse to run again.
+    // survey (V97, read only): logs the exit rings, the outside (전실) pieces, the floor under the doorway and the sky above the outside.
+    // white (V97): removes the green exit rings (GamePoints/…/Exit_k/ExitRing_Visual) and the green exit surface quad, and rebuilds
+    //   the outside as a closed tube exactly the opening's size (floor from the wall's inner face — no slot under the doorway —,
+    //   two side walls and a far wall as tall as the opening, a ceiling at the opening's top) whose visuals ExitShutter turns into
+    //   the exit glow (#E8E8E8, 16.2 환경 파문 색) when the gate opens. Colliders: floor, walls, ceiling — the inside is the same
+    //   W × H × (escape depth + radius) as before, so the escape box and walking are unchanged.
+    // The stages run once, in order; shutter · blocker · vestibule · art are kept for the record and refuse to run again.
     public static class ExitShutterSceneBuilder
     {
         private const string MapScene = "Assets/Scenes/Maps/IndoorPool_v1_2.unity";
@@ -67,11 +73,14 @@ namespace Marco.Network.Editor
                 foreach (var exit in Exits) Measure(exit);
                 foreach (var exit in Exits)
                 {
-                    if (stage == "art") BuildArt(exit);
-                    else if (stage == "shutter" || stage == "blocker" || stage == "vestibule")
-                        throw new Exception($"-exitStage {stage} is the V93 history (already applied; its leaf / blocker fields are gone since V94)");
-                    else throw new Exception("-exitStage must be art");
+                    if (stage == "survey") Survey(exit);
+                    else if (stage == "white") BuildWhite(exit, depth);
+                    else if (stage == "art" || stage == "shutter" || stage == "blocker" || stage == "vestibule")
+                        throw new Exception($"-exitStage {stage} is history (already applied)");
+                    else throw new Exception("-exitStage must be survey or white");
                 }
+                if (stage == "survey") { Debug.Log("[ExitShutterSceneBuilder] stage survey PASS (read only, nothing saved)"); EditorApplication.Exit(0); return; }
+                if (stage == "white") WhiteMaterial();
                 EditorSceneManager.MarkSceneDirty(map);
                 if (!EditorSceneManager.SaveScene(map)) throw new Exception("map scene not saved");
 
@@ -227,6 +236,97 @@ namespace Marco.Network.Editor
                       $"past the outer face {Mathf.Max(0f, exit.Sign * ((exit.Sign > 0 ? b.max.z : b.min.z) - wallOuter)):F3}; height axis {axis}, open ratio {ratio:F3} (rolled-up bottom at {b.max.y - ratio * b.size.y:F3}); collider {collider.GetType().Name}");
         }
 
+        private static readonly Color32 ExitGlow = new(0xE8, 0xE8, 0xE8, 0xFF);   // 기획서 16.2 환경 파문 색 (V97 출구 개방)
+
+        private static void Survey(Exit exit)
+        {
+            var door = exit.DoorRoot;
+            var point = GameObject.Find(exit.Point).transform;
+            int rings = point.Cast<Transform>().Count(t => t.name == "ExitRing_Visual");
+            var ringMats = point.Cast<Transform>().Where(t => t.name == "ExitRing_Visual").Select(t => t.GetComponent<Renderer>()?.sharedMaterial?.name).Distinct();
+            Log(exit, $"survey: {exit.Point}/ExitRing_Visual × {rings} (materials {string.Join(",", ringMats)}), centre {point.position:F2}");
+            var surface = door.Find("ExitOpenSurface");
+            Log(exit, $"survey: exit surface quad {(surface != null ? $"{door.name}/ExitOpenSurface at {surface.position:F2}, material {surface.GetComponent<Renderer>()?.sharedMaterial?.name}" : "none")}");
+            var vestibule = door.parent.Find(VestibuleName(exit));
+            if (vestibule != null)
+                foreach (var t in vestibule.GetComponentsInChildren<Transform>(true))
+                {
+                    var r = t.GetComponent<Renderer>(); var c = t.GetComponent<Collider>();
+                    if (r == null && c == null) continue;
+                    Log(exit, $"survey: {VestibuleName(exit)}/{t.parent.name}/{t.name} {(r != null ? $"visual {r.bounds.min:F2}..{r.bounds.max:F2} {r.sharedMaterial?.name}" : "")}{(c != null ? $" collider {c.bounds.min:F2}..{c.bounds.max:F2}" : "")}");
+                }
+            float zIn = exit.WallZ - exit.Sign * exit.Thickness * .5f;
+            foreach (float z in new[] { zIn + exit.Sign * .02f, exit.WallZ, exit.OuterZ - exit.Sign * .02f, exit.OuterZ + exit.Sign * .5f })
+            {
+                var from = new Vector3(exit.CentreX, 1f, z);
+                bool hit = Physics.Raycast(from, Vector3.down, out var down, 3f, ~0, QueryTriggerInteraction.Ignore);
+                Log(exit, $"survey: floor under ({exit.CentreX:F2}, z {z:F3}): {(hit ? $"{down.collider.name} ({down.collider.transform.parent?.name}) top {down.point.y:F3}" : "NOTHING — a gap")}");
+            }
+            var mid = new Vector3(exit.CentreX, 1f, exit.OuterZ + exit.Sign * 1.2f);
+            bool up = Physics.Raycast(mid, Vector3.up, out var above, 20f, ~0, QueryTriggerInteraction.Ignore);
+            Log(exit, $"survey: above the outside centre: {(up ? $"{above.collider.name} at y {above.point.y:F2}" : "NOTHING — open to the sky")}");
+            var art = door.GetComponent<ExitShutter>();
+            Log(exit, $"survey: ExitShutter on {door.name}: {(art != null)}");
+        }
+
+        private static void BuildWhite(Exit exit, float depth)
+        {
+            var door = exit.DoorRoot;
+            var component = door.GetComponent<ExitShutter>() ?? throw new Exception(exit.Door + ": ExitShutter missing");
+            var point = GameObject.Find(exit.Point).transform;
+            var rings = point.Cast<Transform>().Where(t => t.name == "ExitRing_Visual").ToList();
+            foreach (var r in rings) Object.DestroyImmediate(r.gameObject);
+            Log(exit, $"ExitRing_Visual × {rings.Count} removed");
+            var surface = door.Find("ExitOpenSurface");
+            if (surface != null) { Object.DestroyImmediate(surface.gameObject); Log(exit, "ExitOpenSurface (green quad) removed"); }
+            var old = door.parent.Find(VestibuleName(exit));
+            if (old != null) { Object.DestroyImmediate(old.gameObject); Log(exit, $"{VestibuleName(exit)} removed (rebuilt below)"); }
+
+            float outside = depth + PlayerRadius();
+            var floorPart = GameObject.Find(exit.Floor);
+            var wallPart = NearestWall(new Vector3(exit.CentreX, 2f, exit.WallZ), door);
+            float floorThickness = floorPart.transform.Find("Collision").GetComponent<Collider>().bounds.size.y;
+            float wallThickness = wallPart.transform.Find("Collision").GetComponent<Collider>().bounds.size.z;
+            var root = new GameObject(VestibuleName(exit)).transform;
+            root.SetParent(door.parent, false);
+            float s = exit.Sign, zIn = exit.WallZ - s * exit.Thickness * .5f, zOut = exit.OuterZ, h = exit.Height, w = exit.Width;
+            float zEnd = zOut + s * outside;                                   // the far wall's inner face
+            float spanX = w + 2f * wallThickness;
+            // Floor: from the wall's inner face (fills the slot under the doorway) to under the far wall.
+            float floorLen = Mathf.Abs((zEnd + s * wallThickness) - zIn);
+            Copy(floorPart, root, "Floor", new Vector3(exit.CentreX, exit.FloorY - floorThickness * .5f, (zIn + zEnd + s * wallThickness) * .5f),
+                new Vector3(spanX, floorThickness, floorLen), true);
+            for (int side = -1; side <= 1; side += 2)
+                Copy(wallPart, root, side < 0 ? "WallLeft" : "WallRight",
+                    new Vector3(exit.CentreX + side * (w + wallThickness) * .5f, exit.FloorY + h * .5f, (zOut + zEnd) * .5f),
+                    new Vector3(wallThickness, h, outside), true);
+            Copy(wallPart, root, "WallFar", new Vector3(exit.CentreX, exit.FloorY + h * .5f, zEnd + s * wallThickness * .5f),
+                new Vector3(spanX, h, wallThickness), true);
+            var ceiling = Copy(floorPart, root, "Ceiling", new Vector3(exit.CentreX, exit.FloorY + h + floorThickness * .5f, (zOut + zEnd + s * wallThickness) * .5f),
+                new Vector3(spanX, floorThickness, outside + wallThickness), true);
+            var meta = ceiling.GetComponent("PoolV12Part");
+            meta.GetType().GetField("category").SetValue(meta, "Ceiling");
+
+            var glow = root.GetComponentsInChildren<Renderer>(true).ToArray();
+            var serialized = new SerializedObject(component);
+            var list = serialized.FindProperty("glowRenderers");
+            list.arraySize = glow.Length;
+            for (int i = 0; i < glow.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = glow[i];
+            serialized.FindProperty("glowMaterial").objectReferenceValue = SurfaceMaterialAsset();
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Log(exit, $"outside rebuilt as a closed tube: inside {w:F3} × {h:F3} × {outside:F2} (floor from the wall's inner face z {zIn:F3}), " +
+                      $"walls copy of {wallPart.name}, floor · ceiling copy of {floorPart.name}; glow renderers {glow.Length}");
+        }
+
+        // The exit surface material becomes the exit glow: #E8E8E8 (16.2 환경 파문 색), flat, not lit, no light source.
+        private static void WhiteMaterial()
+        {
+            var material = SurfaceMaterialAsset();
+            material.SetColor("_BaseColor", ExitGlow);
+            EditorUtility.SetDirty(material);
+            Debug.Log($"[ExitShutterSceneBuilder] {SurfaceMaterial}: _BaseColor #E8E8E8");
+        }
+
         // Outside floor and walls (전실): copies of the next room's floor part and the nearest wall part, `depth` + the player capsule's
         // radius deep — a player pressed against the far wall still has the centre inside the escape box (≤ depth). Its far wall is
         // collision only: the exit surface is its inner face. Returns the surface renderer (off: no glow while closed).
@@ -315,7 +415,7 @@ namespace Marco.Network.Editor
 
         // A copy of a map part (its PoolV12Part metadata, materials and colliders) resized to one box. Each child keeps its role:
         // the visual and the collision both become the box (built-in cube mesh, unit box collider).
-        private static void Copy(GameObject part, Transform parent, string name, Vector3 centre, Vector3 size, bool visual)
+        private static GameObject Copy(GameObject part, Transform parent, string name, Vector3 centre, Vector3 size, bool visual)
         {
             var copy = Object.Instantiate(part, parent);
             copy.name = $"{parent.name}_{name}";
@@ -332,7 +432,8 @@ namespace Marco.Network.Editor
             type.GetField("displayName").SetValue(meta, "출구 전실");
             type.GetField("designPosition").SetValue(meta, new Vector3(centre.x, centre.y - size.y * .5f, centre.z));
             type.GetField("designSize").SetValue(meta, size);
-            type.GetField("note").SetValue(meta, "[11-29 V93] ExitShutterSceneBuilder — 출구 밖 전실(탈출 판정 상자 자리)");
+            type.GetField("note").SetValue(meta, "[11-29 V93 · V97] ExitShutterSceneBuilder — 출구 밖 전실(탈출 판정 상자 자리)");
+            return copy;
         }
 
         // Sets the scale so the transform's world (lossy) scale is `size` (parents are never rotated here).

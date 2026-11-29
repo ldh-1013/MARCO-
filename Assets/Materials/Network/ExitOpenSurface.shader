@@ -1,10 +1,10 @@
-// [11-29 V93] The open exit's gap surface (ExitShutter): a flat surface colour that shows without any light — 연출 2.x
-// "출구 문짝이 약한 초록 자체 발광 — 주변을 비추는 광원이 아니라 문짝 표면 색" (기획서 16.2 출구 오브젝트 #40A669, set on the
-// material). Unlike Marco/Network/Placeholder it is not multiplied by the microphone light. SRPDefaultUnlit, so the 2D and the
-// 3D renderer both draw it.
+// [11-29 V93 · V97] The open exit glow (ExitShutter): a flat surface colour that shows without any light — #E8E8E8 since V97
+// (기획서 16.2 환경 파문 색, set on the material; V93 · V94 had the exit green #40A669 on a single quad). The open exit's outside
+// (전실) wears it on every surface — "주변을 비추는 광원이 아니라 표면 색". Unlike Marco/Network/Placeholder it is not multiplied by
+// the microphone light. SRPDefaultUnlit, so the 2D and the 3D renderer both draw it.
 Shader "Marco/Network/ExitOpenSurface"
 {
-    Properties { [MainColor] _BaseColor("Color", Color) = (0.25, 0.65, 0.41, 1) }
+    Properties { [MainColor] _BaseColor("Color", Color) = (0.91, 0.91, 0.91, 1) }
     SubShader
     {
         Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" }
