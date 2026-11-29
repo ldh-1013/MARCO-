@@ -5,11 +5,11 @@ using UnityEngine;
 namespace Marco.Network.Escape
 {
     // Owner only: the escape fade on this player's own screen (연출.md 5). Other players see nothing of
-    // it — survivors just stop rendering the body, Echo bodies see it turn cyan. NetworkPlayer adds this
+    // it — survivors just stop rendering the body, Echo bodies see it turn cyan. [V102] The fade itself is the exit white. NetworkPlayer adds this
     // to the local player and calls Begin when its own status goes Alive → Escaped.
     //
-    // Until the screen is fully cyan (1.0 s) the owner keeps the living body and cannot move, so the
-    // change to the Echo body happens out of sight; then the cyan clears over the Echo view.
+    // Until the screen is fully white (1.0 s) the owner keeps the living body and cannot move, so the
+    // change to the Echo body happens out of sight; then the white clears over the Echo view.
     public sealed class EscapeeTransition : MonoBehaviour
     {
         private NetworkPlayer player;
@@ -99,8 +99,8 @@ namespace Marco.Network.Escape
             float alpha = CurrentAlpha;
             if (alpha <= 0f || Event.current.type != EventType.Repaint) return;
             Color saved = GUI.color;
-            var cyan = EscapeFade.Cyan;
-            GUI.color = new Color(cyan.r, cyan.g, cyan.b, alpha);
+            var white = EscapeFade.Overlay;
+            GUI.color = new Color(white.r, white.g, white.b, alpha);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = saved;
         }

@@ -8,9 +8,11 @@ namespace Marco.Network.Tests
     public class EscapeFadeTests
     {
         [Test]
-        public void Colour_IsTheEscapeeCyan()
+        public void Colour_IsTheExitWhite()
         {
-            Assert.AreEqual("7FE7E0", ColorUtility.ToHtmlStringRGB(EscapeFade.Cyan));
+            // [11-30 V102] the escape fade is the exit white #E8E8E8 (was cyan #7FE7E0) — never pure white
+            Assert.AreEqual("E8E8E8", ColorUtility.ToHtmlStringRGB(EscapeFade.Overlay));
+            Assert.AreNotEqual("FFFFFF", ColorUtility.ToHtmlStringRGB(EscapeFade.Overlay));
         }
 
         [Test]

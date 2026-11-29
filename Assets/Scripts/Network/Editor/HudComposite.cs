@@ -66,8 +66,8 @@ namespace Marco.Network.Editor
             }
             if (overlay > 0f)
             {
-                var cyan = EscapeFade.Cyan;
-                Fill(pixels, new Rect(0, 0, Width, Height), new Color(cyan.r, cyan.g, cyan.b, overlay));
+                var white = EscapeFade.Overlay;
+                Fill(pixels, new Rect(0, 0, Width, Height), new Color(white.r, white.g, white.b, overlay));
             }
             image.SetPixels(pixels);
             image.Apply();

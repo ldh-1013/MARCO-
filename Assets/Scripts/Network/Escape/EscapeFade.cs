@@ -3,17 +3,19 @@ using UnityEngine;
 namespace Marco.Network.Escape
 {
     // Escape presentation timeline (연출.md 5 · 기획서 3.3-3 · 부록 A [탈출자]), pure so tests can pin it.
-    //   0.0 – 1.0 s  screen fades to cyan #7FE7E0 (smootherstep, fully covered at 1.0 s)
+    //   0.0 – 1.0 s  screen fills with the exit white #E8E8E8 (smootherstep, fully covered at 1.0 s)
     //   1.0 s        the body becomes the Echo body under full cover (no blackout)
-    //   1.0 – 1.5 s  cyan clears and the Echo view opens; 0.5 s is 연출.md 7.1's step to the self glow
+    //   1.0 – 1.5 s  the white clears and the Echo view opens; 0.5 s is 연출.md 7.1's step to the self glow
+    // [11-30 V102] The fade was cyan #7FE7E0; it is now the exit white (16.2 환경 파문 색 — not pure white, 광과민 배려). Cyan stays
+    // the escapee's body colour (16.1), not the fade's.
     public static class EscapeFade
     {
         public const float FadeOutSeconds = 1.0f;
         public const float RevealSeconds = 0.5f;
         public const float TotalSeconds = FadeOutSeconds + RevealSeconds;
 
-        // #7FE7E0 (16.1 탈출자 / 연출.md 5).
-        public static readonly Color Cyan = new(0x7F / 255f, 0xE7 / 255f, 0xE0 / 255f, 1f);
+        // #E8E8E8 (16.2 환경 파문 색 = 출구 오브젝트, 연출.md 5) — the fade's colour.
+        public static readonly Color Overlay = new(0xE8 / 255f, 0xE8 / 255f, 0xE8 / 255f, 1f);
 
         public static bool HasSwitchedBody(float elapsed) => elapsed >= FadeOutSeconds;
         public static bool IsFinished(float elapsed) => elapsed >= TotalSeconds;

@@ -14,9 +14,9 @@ namespace Marco.Network.Tests
         [Test]
         public void Escape_AsSpecified_SmoothAndWithin1_5s()
         {
-            Assert.AreEqual(1f, EscapeFade.FadeOutSeconds, T, "1.0 s cyan (spec)");
+            Assert.AreEqual(1f, EscapeFade.FadeOutSeconds, T, "1.0 s white (spec, V102)");
             Assert.LessOrEqual(EscapeFade.TotalSeconds, 1.5f + T, "fade + reveal ≤ 1.5 s");
-            Assert.AreEqual(1f, EscapeFade.Alpha(EscapeFade.FadeOutSeconds - 1e-4f), 1e-3f, "fully cyan at 1.0 s");
+            Assert.AreEqual(1f, EscapeFade.Alpha(EscapeFade.FadeOutSeconds - 1e-4f), 1e-3f, "fully white at 1.0 s");
             Assert.AreEqual(1f, EscapeFade.Alpha(EscapeFade.FadeOutSeconds), 1e-3f, "no blackout, no step at the body switch");
             float last = 0f, maxStep = 0f;
             for (float t = 0f; t <= EscapeFade.TotalSeconds + .05f; t += 1f / 144f)
@@ -25,7 +25,7 @@ namespace Marco.Network.Tests
             }
             Assert.Less(maxStep, .03f, "ease-in-out, no jump at 144 fps");
             Assert.AreEqual(0f, last, T);
-            var c = (Color32)EscapeFade.Cyan; Assert.AreEqual(new Color32(0x7F, 0xE7, 0xE0, 0xFF), c);
+            var c = (Color32)EscapeFade.Overlay; Assert.AreEqual(new Color32(0xE8, 0xE8, 0xE8, 0xFF), c);   // [11-30 V102] was cyan #7FE7E0
         }
 
         [Test]

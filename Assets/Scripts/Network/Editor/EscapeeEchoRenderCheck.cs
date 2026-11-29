@@ -444,8 +444,8 @@ namespace Marco.Network.Editor
             if (mid != null && end != null)
             {
                 Color m = Average(mid), e = Average(end);
-                Check(Mathf.Abs(e.r - EscapeFade.Cyan.r) < .04f && Mathf.Abs(e.g - EscapeFade.Cyan.g) < .04f && Mathf.Abs(e.b - EscapeFade.Cyan.b) < .04f,
-                    $"fade_end is #7FE7E0 over the whole screen (avg {ColorUtility.ToHtmlStringRGB(e)})");
+                Check(Mathf.Abs(e.r - EscapeFade.Overlay.r) < .04f && Mathf.Abs(e.g - EscapeFade.Overlay.g) < .04f && Mathf.Abs(e.b - EscapeFade.Overlay.b) < .04f,
+                    $"fade_end is #E8E8E8 over the whole screen (avg {ColorUtility.ToHtmlStringRGB(e)})");
                 Check(Luma(m) < Luma(e) - .1f, $"fade_mid is part way (luma {Luma(m):F2} < {Luma(e):F2})");
             }
             // Lineup checks use the camera image alone, middle band only.

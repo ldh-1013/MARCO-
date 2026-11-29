@@ -32,7 +32,10 @@ namespace Marco.Network.Editor
     //   two side walls and a far wall as tall as the opening, a ceiling at the opening's top) whose visuals ExitShutter turns into
     //   the exit glow (#E8E8E8, 16.2 환경 파문 색) when the gate opens. Colliders: floor, walls, ceiling — the inside is the same
     //   W × H × (escape depth + radius) as before, so the escape box and walking are unchanged.
-    // The stages run once, in order; shutter · blocker · vestibule · art are kept for the record and refuse to run again.
+    // whiteroom (V102): the outside's five surfaces (floor, two side walls, far wall, ceiling) take a plain white matte material —
+    //   #E8E8E8 on the map's own lit surface shader (PoolV12/BlockoutSurface: shown only in voice light and flashes, with its fixed
+    //   per-face shade, so corners read without any Light). No glow of their own (the V97 · V100 glow is gone).
+    // The stages run once, in order; shutter · blocker · vestibule · art · white are kept for the record and refuse to run again.
     public static class ExitShutterSceneBuilder
     {
         private const string MapScene = "Assets/Scenes/Maps/IndoorPool_v1_2.unity";
@@ -74,13 +77,12 @@ namespace Marco.Network.Editor
                 foreach (var exit in Exits)
                 {
                     if (stage == "survey") Survey(exit);
-                    else if (stage == "white") BuildWhite(exit, depth);
-                    else if (stage == "art" || stage == "shutter" || stage == "blocker" || stage == "vestibule")
+                    else if (stage == "whiteroom") BuildWhiteRoom(exit);
+                    else if (stage == "white" || stage == "art" || stage == "shutter" || stage == "blocker" || stage == "vestibule")
                         throw new Exception($"-exitStage {stage} is history (already applied)");
-                    else throw new Exception("-exitStage must be survey or white");
+                    else throw new Exception("-exitStage must be survey or whiteroom");
                 }
                 if (stage == "survey") { Debug.Log("[ExitShutterSceneBuilder] stage survey PASS (read only, nothing saved)"); EditorApplication.Exit(0); return; }
-                if (stage == "white") WhiteMaterial();
                 EditorSceneManager.MarkSceneDirty(map);
                 if (!EditorSceneManager.SaveScene(map)) throw new Exception("map scene not saved");
 
@@ -236,7 +238,36 @@ namespace Marco.Network.Editor
                       $"past the outer face {Mathf.Max(0f, exit.Sign * ((exit.Sign > 0 ? b.max.z : b.min.z) - wallOuter)):F3}; height axis {axis}, open ratio {ratio:F3} (rolled-up bottom at {b.max.y - ratio * b.size.y:F3}); collider {collider.GetType().Name}");
         }
 
-        private static readonly Color32 ExitGlow = new(0xE8, 0xE8, 0xE8, 0xFF);   // 기획서 16.2 환경 파문 색 (V97 출구 개방)
+        private static readonly Color32 ExitGlow = new(0xE8, 0xE8, 0xE8, 0xFF);   // 기획서 16.2 환경 파문 색 (출구 오브젝트)
+        private const string WhiteRoomMaterial = "Assets/Materials/Network/ExitRoomWhite.mat";
+
+        private static void BuildWhiteRoom(Exit exit)
+        {
+            var vestibule = exit.DoorRoot.parent.Find(VestibuleName(exit)) ?? throw new Exception("missing " + VestibuleName(exit));
+            var material = AssetDatabase.LoadAssetAtPath<Material>(WhiteRoomMaterial);
+            if (material == null)
+            {
+                var shader = Shader.Find("PoolV12/BlockoutSurface") ?? throw new Exception("shader PoolV12/BlockoutSurface missing");
+                material = new Material(shader) { name = "ExitRoomWhite" };
+                material.SetColor("_BaseColor", ExitGlow);
+                AssetDatabase.CreateAsset(material, WhiteRoomMaterial);
+            }
+            int count = 0;
+            foreach (var r in vestibule.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = new Material[r.sharedMaterials.Length];
+                for (int i = 0; i < mats.Length; i++) mats[i] = material;
+                r.sharedMaterials = mats; count++;
+                Log(exit, $"white room: {r.transform.parent.name}/{r.name} bounds {r.bounds.min:F3}..{r.bounds.max:F3}");
+            }
+            if (count != 5) throw new Exception($"{VestibuleName(exit)}: expected 5 surfaces, found {count}");
+            EditorUtility.SetDirty(exit.DoorRoot.GetComponent<ExitShutter>());
+            // The threshold: the room floor's top and the outside floor's top, and the gap between them along the walk.
+            var roomFloor = GameObject.Find(exit.Floor).transform.Find("Collision").GetComponent<Collider>().bounds;
+            var outFloor = vestibule.Cast<Transform>().First(t => t.name.EndsWith("_Floor")).Find("Collision").GetComponent<Collider>().bounds;
+            float overlap = exit.Sign > 0 ? roomFloor.max.z - outFloor.min.z : outFloor.max.z - roomFloor.min.z;
+            Log(exit, $"threshold: room floor top {roomFloor.max.y:F3}, outside floor top {outFloor.max.y:F3} (step {outFloor.max.y - roomFloor.max.y:F3}), floors overlap {overlap:F3} along the walk");
+        }
 
         private static void Survey(Exit exit)
         {
