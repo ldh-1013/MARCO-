@@ -174,7 +174,7 @@ namespace Marco.Network
                 InterfaceArt.Number(new Rect(inner.center.x, inner.y + 6, 160, 40), FormatTime(round.RemainingSeconds));
             }
             else Lobby.RoomLettering.Draw(new Rect(inner.x, inner.y, inner.width, 52), "밸브 연습", 32, centered: true);
-            bool hasEscapeScore = round.EscapeRequiredCount > 0;
+            bool hasEscapeScore = round.TotalRunnerCount > 0;
             float gateX = hasEscapeScore ? inner.x + 8 : inner.center.x - 96;
             DrawInkIcon(new Rect(gateX, inner.y + 53, 42, 42), round.GateOpen ? "gateOpen" : "gateClosed");
             Lobby.RoomLettering.Draw(new Rect(gateX + 49, inner.y + 55, 128, 39),
@@ -217,16 +217,17 @@ namespace Marco.Network
 
         private static void DrawEscapeScore(NetworkRound round, Rect row)
         {
-            const float slotSize = 30, slotGap = 5;
-            int required = round.EscapeRequiredCount, escaped = round.EscapedCount;
+            const float slotGap = 3;
+            int total = round.TotalRunnerCount, escaped = round.EscapedCount;
             const float labelWidth = 54, numberWidth = 52, gap = 6;
             float textWidth = labelWidth + numberWidth + 2 * gap;
-            float x = row.x + (row.width - textWidth - required * (slotSize + slotGap)) * .5f;
-            var accent = escaped >= required ? new Color(.55f, .94f, .85f) : Color.white;
+            float slotSize = Mathf.Min(30, (row.width - textWidth - (total - 1) * slotGap) / total);
+            float x = row.center.x - (textWidth + total * slotSize + (total - 1) * slotGap) * .5f;
+            var accent = escaped >= round.EscapeRequiredCount ? new Color(.55f, .94f, .85f) : Color.white;
             Lobby.RoomLettering.Draw(new Rect(x, row.y, labelWidth, row.height), "탈출", 28, accent);
-            InterfaceArt.Number(new Rect(x + labelWidth + gap, row.y + 8, numberWidth, 26), $"{escaped}/{required}");
-            for (int slot = 0; slot < required; slot++)
-                InterfaceArt.Draw(new Rect(x + textWidth + slot * (slotSize + slotGap), row.y + 6, slotSize, slotSize),
+            InterfaceArt.Number(new Rect(x + labelWidth + gap, row.y + 8, numberWidth, 26), $"{escaped}/{total}");
+            for (int slot = 0; slot < total; slot++)
+                InterfaceArt.Draw(new Rect(x + textWidth + slot * (slotSize + slotGap), row.center.y - slotSize * .5f, slotSize, slotSize),
                     slot < escaped ? "ready" : "waiting");
         }
 
@@ -355,7 +356,17 @@ namespace Marco.Network
 
             if (!player.HasHealingAction)
             {
-                if (player.TryGetComponent(out PlayerInteractor interactor) && interactor.CanTreatNearbyRunner)
+                if (!player.TryGetComponent(out PlayerInteractor interactor)) return;
+                if (interactor.CanEscape(NetworkRound.Instance))
+                {
+                    const string hint = "[E] 탈출";
+                    var prompt = new Rect(TestHudSkin.Width * .5f - 80, TestHudSkin.Height * .5f + 36, 160, 36);
+                    var shadow = prompt;
+                    shadow.position += new Vector2(1, 2);
+                    Lobby.RoomLettering.Draw(shadow, hint, 26, new Color(0, 0, 0, .65f), centered: true);
+                    Lobby.RoomLettering.Draw(prompt, hint, 26, centered: true);
+                }
+                else if (interactor.CanTreatNearbyRunner)
                 {
                     var prompt = new Rect(TestHudSkin.Width * 0.5f - 190, TestHudSkin.Height * 0.5f + 68, 380, 34);
                     GUI.Label(prompt, "E 홀드로 치료 시작 · 9초", TestHudSkin.Text(22, FontStyle.Bold, TextAnchor.MiddleCenter));

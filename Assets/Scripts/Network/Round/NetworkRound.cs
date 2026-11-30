@@ -134,6 +134,7 @@ namespace Marco.Network.Round
         private readonly SyncVar<float> remainingSeconds = new();
         private readonly SyncVar<int> escapedCount = new();
         private readonly SyncVar<int> escapeRequiredCount = new();
+        private readonly SyncVar<int> totalRunnerCount = new();
         private readonly SyncVar<bool> lastSurvivorPhase = new();
         private readonly SyncVar<float> lastSurvivorRemainingSeconds = new();
         private readonly SyncVar<bool> hasDrainHatch = new();
@@ -219,6 +220,7 @@ namespace Marco.Network.Round
         public float RemainingSeconds => remainingSeconds.Value;
         public int EscapedCount => escapedCount.Value;
         public int EscapeRequiredCount => escapeRequiredCount.Value;
+        public int TotalRunnerCount => totalRunnerCount.Value;
         public bool InLastSurvivorPhase => lastSurvivorPhase.Value;
         public float LastSurvivorRemainingSeconds => lastSurvivorRemainingSeconds.Value;
         public float DrainHatchProgress => drainHatchProgress.Value;
@@ -504,6 +506,7 @@ namespace Marco.Network.Round
             WatchDrainHatch(DrainHatchId.First);
             WatchDrainHatch(DrainHatchId.Second);
             escapeRequiredCount.Value = round.EscapeRequiredCount;
+            totalRunnerCount.Value = roster.TotalRunnerCount;
             mode.Value = RoundMode.Full;
             // The clock does not run during role reveal, but the HUD shows the full limit meanwhile.
             remainingSeconds.Value = round.RemainingSeconds;
@@ -573,6 +576,7 @@ namespace Marco.Network.Round
             remainingSeconds.Value = 0;
             escapedCount.Value = 0;
             escapeRequiredCount.Value = 0;
+            totalRunnerCount.Value = 0;
             lastSurvivorPhase.Value = false;
             lastSurvivorRemainingSeconds.Value = 0;
             hasDrainHatch.Value = false;

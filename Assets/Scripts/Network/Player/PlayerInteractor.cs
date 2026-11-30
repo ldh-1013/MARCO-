@@ -46,6 +46,13 @@ namespace Marco.Network.Player
         public int SelectedItemSlot => selectedItemSlot;
         public bool IsAimingDecoy => aimingDecoy;
 
+        public bool CanEscape(NetworkRound round) =>
+            IsOwner && Cursor.lockState == CursorLockMode.Locked && round != null &&
+            round.GateOpen && round.Result == RoundResult.InProgress && player.Role == PlayerRole.Runner &&
+            player.Status == PlayerStatus.Alive && !player.HasHealingAction && !player.IsPlacingSoundCan &&
+            !workingBandage && !workingTreatment && workingValve == null && workingDrain == null &&
+            ExitView.AnyInEscapeBox(transform.position, round.InteractRange);
+
         public bool CanTreatNearbyRunner
         {
             get
@@ -229,7 +236,11 @@ namespace Marco.Network.Player
 
         private void BeginInteraction(NetworkRound round, float range)
         {
-            if (player.Role == PlayerRole.Runner && player.SoundCanStage == SoundCanStage.None &&
+            if (CanEscape(round))
+            {
+                EscapeServer();
+            }
+            else if (player.Role == PlayerRole.Runner && player.SoundCanStage == SoundCanStage.None &&
                 round.TryFindSoundCanPickup(transform.position, out int soundCanIndex))
             {
                 PickupSoundCanServer(soundCanIndex);
@@ -253,10 +264,6 @@ namespace Marco.Network.Player
             {
                 BeginTreatmentServer();
                 workingTreatment = true;
-            }
-            else if (ExitView.AnyInEscapeBox(transform.position, range))   // [11-29 V93] the server's test (NetworkRound.TryEscape)
-            {
-                EscapeServer();
             }
             else if (round.TryGetActiveDrainHatch(out var drain) &&
                      DrainHatchView.TryGet(drain, out var view) && view.IsInRange(transform.position, range))
