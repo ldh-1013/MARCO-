@@ -44,3 +44,7 @@ Thumbs.db
 Desktop.ini
 
 # Assets (including .meta), Packages, ProjectSettings and Tools stay tracked.
+
+# Unity 복구 씬 (로컬 전용)
+Assets/_Recovery/
+Assets/_Recovery.meta
