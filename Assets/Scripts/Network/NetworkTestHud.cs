@@ -360,8 +360,8 @@ namespace Marco.Network
                 if (!player.TryGetComponent(out PlayerInteractor interactor)) return;
                 if (interactor.CanEscape(NetworkRound.Instance))
                 {
-                    // [12-02 플레이테스트 D] G를 EscapeHoldSeconds(3초) 동안 계속 누르면 탈출 — 진행 게이지는 누르는 동안만.
-                    string hint = interactor.IsHoldingEscape ? "탈출 중…" : "[G] 길게 눌러 탈출";
+                    // [12-02 플레이테스트 D] E를 EscapeHoldSeconds(3초) 동안 계속 누르면 탈출 — 진행 게이지는 누르는 동안만.
+                    string hint = interactor.IsHoldingEscape ? "탈출 중…" : "[E] 길게 눌러 탈출";
                     var prompt = new Rect(TestHudSkin.Width * .5f - 140, TestHudSkin.Height * .5f + 36, 280, 36);
                     var shadow = prompt;
                     shadow.position += new Vector2(1, 2);

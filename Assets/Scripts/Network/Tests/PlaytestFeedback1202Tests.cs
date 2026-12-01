@@ -21,7 +21,7 @@ namespace Marco.Network.Tests
             string round = Src("Scripts/Network/Round/NetworkRound.cs");
             StringAssert.Contains("private float tagHitCooldown = 2.5f;", round);
             StringAssert.Contains("private float tagMissCooldown = 1.5f;", round);
-            StringAssert.Contains("private float seekerSpeedMultiplier = 1.25f;", round);
+            StringAssert.Contains("private float seekerSpeedMultiplier = 1.5f;", round);
             StringAssert.Contains("private float seekerAttackCooldownMultiplier = 0.6f;", round);
             StringAssert.Contains("public float TagHitCooldown => tagHitCooldown * seekerAttackCooldownMultiplier;", round);
             StringAssert.Contains("public float TagMissCooldown => tagMissCooldown * seekerAttackCooldownMultiplier;", round);
@@ -45,7 +45,7 @@ namespace Marco.Network.Tests
         [Test]
         public void SeekerFootstepGrade_KeepsTheSameGaits()
         {
-            // 살금 3.5 × 1.25 = 4.375 must stay a walk step: the threshold scales with the round's multiplier (no round here → 1).
+            // 살금 3.5 × 1.5 = 5.25 must stay a walk step: the threshold scales with the round's multiplier (no round here → 1).
             Assert.IsFalse(Marco.Network.Vision.MovementPulseClock.IsFastMovement(PlayerRole.Seeker, 3.5f, false));
             Assert.IsTrue(Marco.Network.Vision.MovementPulseClock.IsFastMovement(PlayerRole.Seeker, 5.4f, false));
             Assert.IsTrue(Marco.Network.Vision.MovementPulseClock.IsFastMovement(PlayerRole.Runner, 7.5f, false));
