@@ -40,6 +40,9 @@ namespace Marco.Network.Lobby
         public bool InRoomLobby => Joined && !GameStarted;
         public bool RoomLobbyVisible => InRoomLobby && (intro == null || !intro.IsPlaying);
 
+        // [12-02] 실행 인자 -name(LaunchArgsAutoStart)이 닉네임 칸을 채운다. 규칙은 직접 입력과 같다.
+        public void SetNickname(string value) => playerName = NetworkPlayer.CleanNickname(value);
+
         private void Awake()
         {
             connector = GetComponent<LanConnector>();

@@ -69,6 +69,7 @@ namespace Marco.Network
             DrawEchoBodyBanner(round, statusBottom);
             DrawKnockHud(round, statusBottom);
             DrawEchoCompass(round);
+            DrawEchoNameTags(round);
             DrawLureNotice(round, statusBottom);
             DrawValveWork(round, paperOpacity);
             DrawShoutGauge(round);
@@ -359,12 +360,23 @@ namespace Marco.Network
                 if (!player.TryGetComponent(out PlayerInteractor interactor)) return;
                 if (interactor.CanEscape(NetworkRound.Instance))
                 {
-                    const string hint = "[E] 탈출";
-                    var prompt = new Rect(TestHudSkin.Width * .5f - 80, TestHudSkin.Height * .5f + 36, 160, 36);
+                    // [12-02 플레이테스트 D] E를 EscapeHoldSeconds(3초) 동안 계속 누르면 탈출 — 진행 게이지는 누르는 동안만.
+                    string hint = interactor.IsHoldingEscape ? "탈출 중…" : "[E] 길게 눌러 탈출";
+                    var prompt = new Rect(TestHudSkin.Width * .5f - 140, TestHudSkin.Height * .5f + 36, 280, 36);
                     var shadow = prompt;
                     shadow.position += new Vector2(1, 2);
                     Lobby.RoomLettering.Draw(shadow, hint, 26, new Color(0, 0, 0, .65f), centered: true);
                     Lobby.RoomLettering.Draw(prompt, hint, 26, centered: true);
+                    if (interactor.IsHoldingEscape)
+                    {
+                        var bar = new Rect(TestHudSkin.Width * .5f - 110, TestHudSkin.Height * .5f + 80, 220, 12);
+                        var saved = GUI.color;
+                        GUI.color = new Color(0, 0, 0, .55f);
+                        GUI.DrawTexture(bar, Texture2D.whiteTexture);
+                        GUI.color = new Color(.91f, .91f, .91f, 1f);   // #E8E8E8 — 탈출 흰색 외 새 색 없음
+                        GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * interactor.EscapeHoldFraction, bar.height), Texture2D.whiteTexture);
+                        GUI.color = saved;
+                    }
                 }
                 else if (interactor.CanTreatNearbyRunner)
                 {
