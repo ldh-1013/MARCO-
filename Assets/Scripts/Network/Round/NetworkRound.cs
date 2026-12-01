@@ -106,7 +106,7 @@ namespace Marco.Network.Round
         // [12-02 플레이테스트 A · 테스트용 확정 수치 — 인스펙터에서 바로 다시 조정] 술래 이동속도(걷기 · 질주 · 살금 · 수영 전부)와
         // 공격 재사용 대기(명중 · 빗나감)에 곱하는 배율. 기본 수치(위 · WinConditionConfig)는 그대로 두고 배율만 곱하므로
         // 서버(nextTagTimes) · 클라이언트(쿨다운 HUD · 입력 잠금) · 발소리 등급 임계값이 같은 값을 읽는다. 도망자 수치에는 닿지 않는다.
-        [SerializeField, Min(0.1f)] private float seekerSpeedMultiplier = 1.5f;
+        [SerializeField, Min(0.1f)] private float seekerSpeedMultiplier = 1.275f;
         [SerializeField, Min(0.05f)] private float seekerAttackCooldownMultiplier = 0.6f;
         // [12-02 플레이테스트 D · 테스트용] 출구(탈출 상자) 안에서 E를 이만큼 계속 눌러야 탈출한다. 서버가 시작 시각부터 재서 확정한다.
         [SerializeField, Min(0.1f)] private float escapeHoldSeconds = 3f;
