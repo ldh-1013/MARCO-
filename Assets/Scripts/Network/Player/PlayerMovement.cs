@@ -25,6 +25,10 @@ namespace Marco.Network.Player
         private CharacterController controller;
         private NetworkPlayer player;
         private float pitch;
+        // [12-02 E] 디버그 오버레이(MoveDebugOverlay)가 읽는 값 — 동작에는 쓰이지 않는다.
+        internal int bodyTiltCorrections;
+        internal Vector3 lastInputDirection;
+        internal float DebugPitch => pitch;
         private float verticalVelocity;
         private float standingHeight;
         private Vector3 standingCenter;
@@ -117,7 +121,8 @@ namespace Marco.Network.Player
         // A new round starts facing the spawn's open route, not the previous round's view.
         public void TeleportToSpawn(Vector3 position, Quaternion rotation)
         {
-            transform.rotation = rotation;
+            // [12-02 E] yaw만 받는다 — 스폰 표식에 pitch/roll이 남아 있어도 몸이 기울지 않는다.
+            transform.rotation = Quaternion.Euler(0f, rotation.eulerAngles.y, 0f);
             pitch = 0f;
             if (cameraPivot != null) cameraPivot.localRotation = Quaternion.identity;
             Teleport(position);
@@ -174,6 +179,13 @@ namespace Marco.Network.Player
                 pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * (Marco.Network.Settings.SettingsRuntime.InvertY ? -sensitivity : sensitivity), -70, 85);
             }
             if (cameraPivot != null) cameraPivot.localRotation = Quaternion.Euler(Mathf.Clamp(pitch + placementLookDown, -70, 85), 0, 0);
+            // [12-02 E 방어] 몸(루트)은 yaw만 가진다: 이동 방향과 화면이 pitch/roll로 기울지 않게 매 프레임 되돌린다(연출은 카메라 쪽 CameraFeelStack이 따로 쓴다).
+            Vector3 bodyEuler = transform.eulerAngles;
+            if (Mathf.Abs(Mathf.DeltaAngle(bodyEuler.x, 0f)) > .01f || Mathf.Abs(Mathf.DeltaAngle(bodyEuler.z, 0f)) > .01f)
+            {
+                transform.rotation = Quaternion.Euler(0f, bodyEuler.y, 0f);
+                bodyTiltCorrections++;
+            }
 
             // Every Echo body flies the same way (3.2 · 3.3-3): eliminated Echo, escapee, mid-round joiner.
             if (player.HasEchoBody)
@@ -192,7 +204,7 @@ namespace Marco.Network.Player
                 }
                 if (!locked || tagBlackout) return;
                 var look = cameraPivot != null ? cameraPivot.forward : transform.forward;
-                var fly = look * Input.GetAxisRaw("Vertical") + transform.right * Input.GetAxisRaw("Horizontal");
+                var fly = look * MoveInput.Vertical + transform.right * MoveInput.Horizontal;
                 if (Input.GetKey(KeyCode.Space)) fly += Vector3.up;
                 if (Input.GetKey(KeyCode.LeftControl)) fly += Vector3.down;
                 transform.position += Vector3.ClampMagnitude(fly, 1) * MovementConfig.EchoMoveSpeed * Time.deltaTime;
@@ -219,9 +231,10 @@ namespace Marco.Network.Player
             }
 
             Vector3 input = locked && !player.IsTreatmentLocked && !startLocked
-                ? (transform.forward * Input.GetAxisRaw("Vertical") + transform.right * Input.GetAxisRaw("Horizontal"))
+                ? MoveInput.Planar(transform, MoveInput.Vertical, MoveInput.Horizontal)   // [12-02 E] 키보드 키만 · 수평면 투영(몸 yaw만)
                 : Vector3.zero;
             input = Vector3.ClampMagnitude(input, 1f);
+            lastInputDirection = input;
             bool moving = input.sqrMagnitude > 0.001f;
             if (TickSwimming(input, locked && !player.IsTreatmentLocked && !startLocked))
             {
@@ -277,6 +290,8 @@ namespace Marco.Network.Player
                     speed *= MovementConfig.RunnerSprintExhaustionSpeedMultiplier;
                 if (!swimming && bandaging) speed *= BandageMoveScale;
             }
+            // [12-02 플레이테스트 A] 술래의 모든 이동 상태(질주 · 살금 · 수영)에 같은 배율 — NetworkRound.SeekerSpeedMultiplier(인스펙터).
+            if (player.Role == PlayerRole.Seeker && NetworkRound.Instance != null) speed *= NetworkRound.Instance.SeekerSpeedMultiplier;
             if (SwimPenaltyRemaining > 0f) speed *= .8f;
             Vector3 velocity = input * speed + Vector3.up * verticalVelocity;
             controller.Move(velocity * Time.deltaTime);

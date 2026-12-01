@@ -57,7 +57,7 @@ namespace Marco.Network.Player
                 return;
             }
             soundCanCancelPending = false;
-            if (!eligible || player.IsTreatmentLocked || !Input.GetKeyDown(KeyCode.G)) return;
+            if (!eligible || player.IsTreatmentLocked || escapeZone || !Input.GetKeyDown(KeyCode.G)) return;
             SoundCanHint = "";
             switch (player.SoundCanStage)
             {

@@ -87,8 +87,8 @@ namespace Marco.Network.Player
             bool dive = held && !forcedSurface && breath > 0f;
             Vector3 direction = input;
             if (dive && input.sqrMagnitude > .001f && cameraPivot != null)
-                direction = Vector3.ClampMagnitude(cameraPivot.forward * Input.GetAxisRaw("Vertical") +
-                    transform.right * Input.GetAxisRaw("Horizontal"), 1f);
+                direction = Vector3.ClampMagnitude(cameraPivot.forward * MoveInput.Vertical +
+                    transform.right * MoveInput.Horizontal, 1f);
             float speed = MovementConfig.SurfaceSwimSpeed;
             if (player.Role == PlayerRole.Runner)
             {
@@ -97,6 +97,8 @@ namespace Marco.Network.Player
                 if (sprintExhaustionRemaining > 0f)
                     speed *= MovementConfig.RunnerSprintExhaustionSpeedMultiplier;
             }
+            else if (player.Role == PlayerRole.Seeker && NetworkRound.Instance != null)
+                speed *= NetworkRound.Instance.SeekerSpeedMultiplier;   // [12-02 A] 술래의 수영 속도도 같은 배율
             if (SwimPenaltyRemaining > 0f) speed *= .8f;
             // Ctrl initiates a descent, then looking up/down steers. Releasing always surfaces.
             float targetY = waterSurface - .1f;

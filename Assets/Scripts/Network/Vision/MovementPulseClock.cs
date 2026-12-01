@@ -14,8 +14,12 @@ namespace Marco.Network.Vision
         // Surface swimming stays the sprint grade whatever the speed.
         public const float RunnerFastSpeed = 5.5f, SeekerFastSpeed = 4.3f;
 
+        // [12-02 플레이테스트 A] 술래 이동속도 배율이 곱해져도 걷기/질주 등급 경계가 같은 걸음에 머물도록, 술래 임계값에 같은 배율을 곱한다
+        // (살금 3.5 × 1.25 = 4.375가 질주 등급으로 넘어가지 않게). 배율은 NetworkRound.SeekerSpeedMultiplier — 라운드가 없으면 1.
         public static bool IsFastMovement(PlayerRole role, float speed, bool surfaceWater) =>
-            surfaceWater || speed > (role == PlayerRole.Seeker ? SeekerFastSpeed : RunnerFastSpeed);
+            surfaceWater || speed > (role == PlayerRole.Seeker ? SeekerFastSpeed * SeekerScale : RunnerFastSpeed);
+
+        private static float SeekerScale => Marco.Network.Round.NetworkRound.Instance != null ? Marco.Network.Round.NetworkRound.Instance.SeekerSpeedMultiplier : 1f;
 
         private Vector3 previous;
         private bool initialized, pendingFast;

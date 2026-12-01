@@ -103,6 +103,13 @@ namespace Marco.Network.Round
         [SerializeField] private float tagHalfAngle = 45f;
         [SerializeField] private float tagHitCooldown = 2.5f;
         [SerializeField] private float tagMissCooldown = 1.5f;
+        // [12-02 플레이테스트 A · 테스트용 확정 수치 — 인스펙터에서 바로 다시 조정] 술래 이동속도(걷기 · 질주 · 살금 · 수영 전부)와
+        // 공격 재사용 대기(명중 · 빗나감)에 곱하는 배율. 기본 수치(위 · WinConditionConfig)는 그대로 두고 배율만 곱하므로
+        // 서버(nextTagTimes) · 클라이언트(쿨다운 HUD · 입력 잠금) · 발소리 등급 임계값이 같은 값을 읽는다. 도망자 수치에는 닿지 않는다.
+        [SerializeField, Min(0.1f)] private float seekerSpeedMultiplier = 1.25f;
+        [SerializeField, Min(0.05f)] private float seekerAttackCooldownMultiplier = 0.6f;
+        // [12-02 플레이테스트 D · 테스트용] 출구(탈출 상자) 안에서 G를 이만큼 계속 눌러야 탈출한다. 서버가 시작 시각부터 재서 확정한다.
+        [SerializeField, Min(0.1f)] private float escapeHoldSeconds = 3f;
 
         [Header("Runner lives (기획서 3.3-1 · 부록 A [도망자 체력])")]
         // Lives move in 0.5 steps and travel as "halves" (2.0 = 4) to avoid float comparisons (14.3).
@@ -189,8 +196,10 @@ namespace Marco.Network.Round
         public float ClickerInteractRange => ClickerPickupRange;
         // [수정] This one value is shared by the local attack check and server re-check.
         public float TagRadius => tagBaseRadius * tagRangeMultiplier;
-        public float TagHitCooldown => tagHitCooldown;
-        public float TagMissCooldown => tagMissCooldown;
+        public float TagHitCooldown => tagHitCooldown * seekerAttackCooldownMultiplier;
+        public float TagMissCooldown => tagMissCooldown * seekerAttackCooldownMultiplier;
+        public float SeekerSpeedMultiplier => seekerSpeedMultiplier;
+        public float EscapeHoldSeconds => escapeHoldSeconds;
         public bool HasBandageCapacity(NetworkPlayer player) => player != null && player.BandageCount < MaxBandages;
         public int FullHalves => Mathf.RoundToInt(startLives * 2);
         private int WoundedHalves => Mathf.RoundToInt(woundedLives * 2);
@@ -1230,7 +1239,7 @@ namespace Marco.Network.Round
             NetworkPlayer target = null;
             var result = targetInReach && TryFindTagTarget(seeker, TagRadius + tagServerTolerance, out target)
                 ? Hit(target) : SwingResult.Missed;
-            nextTagTimes[seekerId] = Time.time + (result == SwingResult.Missed ? tagMissCooldown : tagHitCooldown);
+            nextTagTimes[seekerId] = Time.time + (result == SwingResult.Missed ? TagMissCooldown : TagHitCooldown);
             if (result != SwingResult.Missed) Debug.Log($"[MARCO] P{seekerId} hit P{target.PlayerId}: {result}");
             if (result != SwingResult.Missed) AwardSeekerHit();
             return result;
@@ -1253,6 +1262,7 @@ namespace Marco.Network.Round
         private SwingResult Hit(NetworkPlayer target)
         {
             CancelHealingFor(target.PlayerId);
+            if (target.TryGetComponent(out PlayerInteractor targetInteractor)) targetInteractor.ServerCancelEscapeHold();   // [12-02 D] 피격 → 탈출 진행도 초기화
             int halves = runnerHalves.TryGetValue(target.PlayerId, out int stored) ? stored : FullHalves;
             if (halves >= FullHalves)
             {

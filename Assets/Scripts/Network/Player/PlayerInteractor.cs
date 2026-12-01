@@ -27,6 +27,20 @@ namespace Marco.Network.Player
         private int selectedItemSlot = 1;
         private bool aimingDecoy;
         private DecoyTrajectoryPreview decoyPreview;
+        // [12-02 플레이테스트 D] 출구에서 G 길게 누르기. 본인(owner)은 진행 게이지만, 확정은 서버(serverEscapeHoldStart)가 한다.
+        private float localEscapeHoldStart = -1f;
+        private float serverEscapeHoldStart = -1f;
+        private bool escapeZone;   // 이번 프레임에 탈출 구역(상자 안 · 게이트 열림 · 가능 상태)이라 G가 탈출용
+        public bool IsHoldingEscape => localEscapeHoldStart >= 0f;
+        public float EscapeHoldFraction
+        {
+            get
+            {
+                var round = NetworkRound.Instance;
+                return localEscapeHoldStart < 0f || round == null ? 0f
+                    : Mathf.Clamp01((Time.time - localEscapeHoldStart) / Mathf.Max(0.1f, round.EscapeHoldSeconds));
+            }
+        }
         // Owner-side swing cooldown. It starts when the server's answer arrives, so it always ends
         // after the server's own cooldown and never sends a request the server would reject.
         private bool swingPending;
@@ -72,6 +86,7 @@ namespace Marco.Network.Player
 
         private void Update()
         {
+            if (IsServerInitialized) TickServerEscapeHold();
             if (!IsOwner) return;
             var round = NetworkRound.Instance;
             if (round == null) { aimingDecoy = false; return; }
@@ -87,8 +102,10 @@ namespace Marco.Network.Player
             if (player.HasEchoBody)
             {
                 DropLocalWork();
+                ResetLocalEscapeHold(send: false);
                 return;
             }
+            TickLocalEscapeHold(round);
 
             bool locked = Cursor.lockState == CursorLockMode.Locked;
             bool held = Input.GetKey(KeyCode.E) && locked;
@@ -113,7 +130,7 @@ namespace Marco.Network.Player
                     workingBandage = false;
                 }
             }
-            else if (locked && selectedItemSlot == 1 && Input.GetKeyDown(KeyCode.G) && !workingTreatment &&
+            else if (locked && selectedItemSlot == 1 && Input.GetKeyDown(KeyCode.G) && !escapeZone && !workingTreatment &&
                      workingValve == null && workingDrain == null && player.Role == PlayerRole.Runner &&
                      player.Status == PlayerStatus.Alive && !inWater && !Input.GetKey(KeyCode.LeftShift))
             {
@@ -170,7 +187,7 @@ namespace Marco.Network.Player
 
             if (locked && Input.GetMouseButtonDown(0) && player.Role == PlayerRole.Seeker) Swing(round);
             bool useClickerPressed = Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.Q);
-            HandleDecoyThrow(round, locked, Input.GetKeyDown(KeyCode.G), Input.GetKeyUp(KeyCode.G));
+            HandleDecoyThrow(round, locked, Input.GetKeyDown(KeyCode.G) && !escapeZone, Input.GetKeyUp(KeyCode.G));
             TickSoundCanInput(round, locked);
             if (locked && useClickerPressed && !workingBandage && player.Role == PlayerRole.Runner &&
                 player.Status == PlayerStatus.Alive && player.ClickerCount > 0 && !player.IsPlacingSoundCan)
@@ -236,11 +253,7 @@ namespace Marco.Network.Player
 
         private void BeginInteraction(NetworkRound round, float range)
         {
-            if (CanEscape(round))
-            {
-                EscapeServer();
-            }
-            else if (player.Role == PlayerRole.Runner && player.SoundCanStage == SoundCanStage.None &&
+            if (player.Role == PlayerRole.Runner && player.SoundCanStage == SoundCanStage.None &&
                 round.TryFindSoundCanPickup(transform.position, out int soundCanIndex))
             {
                 PickupSoundCanServer(soundCanIndex);
@@ -346,8 +359,58 @@ namespace Marco.Network.Player
         [ServerRpc]
         private void EndDrainWorkServer(DrainHatchId drainHatchId) => NetworkRound.Instance?.EndDrainWork(OwnerId, drainHatchId);
 
+        // [12-02 플레이테스트 D] 탈출은 G 길게 누르기: 즉시 탈출 RPC(EscapeServer)는 없앴다. 본인은 시작 · 취소만 알리고,
+        // 서버가 시작 시각부터 EscapeHoldSeconds가 지나는 동안 조건이 유지되는지 매 프레임 보고 확정(TryEscape)한다.
         [ServerRpc]
-        private void EscapeServer() => NetworkRound.Instance?.TryEscape(OwnerId, transform.position);
+        private void BeginEscapeHoldServer()
+        {
+            var round = NetworkRound.Instance;
+            serverEscapeHoldStart = round != null && ServerEscapeEligible(round) ? Time.time : -1f;
+        }
+
+        [ServerRpc]
+        private void CancelEscapeHoldServer() => serverEscapeHoldStart = -1f;
+
+        internal void ServerCancelEscapeHold() => serverEscapeHoldStart = -1f;
+
+        private bool ServerEscapeEligible(NetworkRound round) =>
+            round.GateOpen && round.Result == RoundResult.InProgress && player.Role == PlayerRole.Runner &&
+            player.Status == PlayerStatus.Alive && !player.HasHealingAction &&
+            ExitView.AnyInEscapeBox(transform.position, round.InteractRange);
+
+        private void TickServerEscapeHold()
+        {
+            if (serverEscapeHoldStart < 0f) return;
+            var round = NetworkRound.Instance;
+            if (round == null || !ServerEscapeEligible(round)) { serverEscapeHoldStart = -1f; return; }   // 범위 이탈 · 상태 변화 → 초기화
+            if (Time.time - serverEscapeHoldStart < round.EscapeHoldSeconds) return;
+            serverEscapeHoldStart = -1f;
+            round.TryEscape(OwnerId, transform.position);
+        }
+
+        // Owner side: the G key + the gauge only. A fresh G press inside the zone starts the hold; releasing G, leaving the zone
+        // (or any state that makes CanEscape false, such as a hit that wounds nothing but the server cancels anyway) ends it.
+        private void TickLocalEscapeHold(NetworkRound round)
+        {
+            escapeZone = CanEscape(round);
+            bool g = Input.GetKey(KeyCode.G) && Cursor.lockState == CursorLockMode.Locked;
+            if (localEscapeHoldStart >= 0f)
+            {
+                if (!escapeZone || !g) { localEscapeHoldStart = -1f; CancelEscapeHoldServer(); }
+                return;
+            }
+            if (escapeZone && g && Input.GetKeyDown(KeyCode.G))
+            {
+                localEscapeHoldStart = Time.time;
+                BeginEscapeHoldServer();
+            }
+        }
+
+        private void ResetLocalEscapeHold(bool send)
+        {
+            escapeZone = false;
+            localEscapeHoldStart = -1f;   // the server drops its own hold the moment the player stops being an eligible alive Runner
+        }
 
         // §3.2 · 14.3 EchoKnock: no payload; the server takes the requester from the connection and re-checks everything.
         [ServerRpc]

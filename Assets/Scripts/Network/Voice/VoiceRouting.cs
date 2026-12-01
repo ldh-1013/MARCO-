@@ -25,6 +25,14 @@ namespace Marco.Network.Voice
         // (walls and locker rows only); until then furniture blocks voice too.
         [SerializeField] private LayerMask occluders = ~0;
 
+        // [12-02 플레이테스트 B] 메아리(탈출자 · 죽은 메아리 · 난입자)는 살아있는 도망자와 술래의 목소리를 듣는다. 거꾸로 살아있는 쪽은 메아리
+        // 목소리를 듣지 못한다. 끄면 예전 동작(메아리는 파문만 보고 소리는 못 들음).
+        [SerializeField] private bool echoHearsAliveVoice = true;
+        // 살아있는 목소리를 듣는 메아리의 음량 하한(0~1): 거리 감쇠로 소리가 0이 되어 "안 들림"이 되지 않게 한다.
+        [SerializeField, Range(0f, 1f)] private float echoAliveVoiceMinGain = 0.3f;
+        public bool EchoHearsAliveVoice => echoHearsAliveVoice;
+        public float EchoAliveVoiceMinGain => echoAliveVoiceMinGain;
+
         private readonly Marco.Network.Audio.SoundWorld waterWorld = new();
         private readonly RaycastHit[] hits = new RaycastHit[16];
 
@@ -33,20 +41,26 @@ namespace Marco.Network.Voice
             var round = NetworkRound.Instance;
             if (round == null || round.Mode == RoundMode.NotStarted || round.Result != RoundResult.InProgress)
                 return VoiceChannel.Everyone;
-            return player.Status switch
-            {
-                PlayerStatus.Alive => VoiceChannel.Game,
-                _ => VoiceChannel.Echo, // tagged, escaped, joined mid-round (13.2 ②, 11-10)
-            };
+            return ChannelOfStatus(player.Status);
         }
+
+        // 탈출자(Escaped) · 죽은 메아리(Tagged) · 난입자(Spectating)는 같은 Echo 채널 — 코드 경로가 하나다.
+        public static VoiceChannel ChannelOfStatus(PlayerStatus status) =>
+            status == PlayerStatus.Alive ? VoiceChannel.Game : VoiceChannel.Echo;   // tagged, escaped, joined mid-round (13.2 ②, 11-10)
+
+        // The whole routing table (round in progress): the same channel hears itself; an Echo also hears the Game channel
+        // (alive Runners and the Seeker); the Game channel never hears an Echo.
+        public static bool ChannelsConnect(VoiceChannel speaker, VoiceChannel listener, bool echoHearsAlive) =>
+            speaker == listener || (echoHearsAlive && speaker == VoiceChannel.Game && listener == VoiceChannel.Echo);
 
         // radius > 0: proximity (play in 3D up to that distance); 0: channel-wide (play in 2D).
         public bool TryGetHearing(NetworkPlayer speaker, NetworkPlayer listener, VoiceGrade grade, out float radius)
         {
             radius = 0f;
             var channel = ChannelOf(speaker);
-            if (channel != ChannelOf(listener)) return false;
-            if (channel != VoiceChannel.Game) return true;
+            var listenerChannel = ChannelOf(listener);
+            if (!ChannelsConnect(channel, listenerChannel, echoHearsAliveVoice)) return false;
+            if (channel != VoiceChannel.Game || listenerChannel != VoiceChannel.Game) return true;   // channel-wide (2D), also Game → Echo
 
             radius = grade switch
             {
