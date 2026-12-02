@@ -92,13 +92,13 @@ namespace Marco.Network.Player
             var position = transform.position;
             if (player.SoundCanStage == SoundCanStage.None && round.TryFindSoundCanPickup(position, out int can))
                 return !GetComponent<PlayerMovement>().IsSwimming && HasPickupPath(position, SoundCanConfig.PickupPositions[can])
-                    ? "소리통 획득" : null;
+                    ? "[E] 소리통 획득" : null;
             if (player.DecoyCount == 0 && round.TryFindDecoyPickup(position, out int duck))
-                return HasPickupPath(position, DecoyConfig.PickupPositions[duck]) ? "오리 획득" : null;
+                return HasPickupPath(position, DecoyConfig.PickupPositions[duck]) ? "[E] 오리 획득" : null;
             if (player.ClickerCount == 0 && round.TryFindClickerPickup(position, round.ClickerInteractRange, out _))
-                return "찰칵이 획득";
+                return "[E] 찰칵이 획득";
             return round.HasBandageCapacity(player) && round.TryFindBandagePickup(position, round.InteractRange, out _)
-                ? "붕대 획득" : null;
+                ? "[E] 붕대 획득" : null;
         }
 
         private static bool HasPickupPath(Vector3 position, Vector3 pickup) =>
