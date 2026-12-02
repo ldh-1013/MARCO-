@@ -68,6 +68,28 @@ namespace Marco.Network.Player
             }
         }
 
+        internal string NearbyPickupHint(NetworkRound round)
+        {
+            if (!IsOwner || player.Role != PlayerRole.Runner || player.Status != PlayerStatus.Alive ||
+                Cursor.lockState != CursorLockMode.Locked || round.Result != RoundResult.InProgress ||
+                round.IsStartLocked(player.Role) || player.HasHealingAction || player.IsPlacingSoundCan ||
+                workingBandage || workingTreatment || workingValve != null || workingDrain != null) return null;
+
+            var position = transform.position;
+            if (player.SoundCanStage == SoundCanStage.None && round.TryFindSoundCanPickup(position, out int can))
+                return !GetComponent<PlayerMovement>().IsSwimming && HasPickupPath(position, SoundCanConfig.PickupPositions[can])
+                    ? "소리통 획득" : null;
+            if (player.DecoyCount == 0 && round.TryFindDecoyPickup(position, out int duck))
+                return HasPickupPath(position, DecoyConfig.PickupPositions[duck]) ? "오리 획득" : null;
+            if (player.ClickerCount == 0 && round.TryFindClickerPickup(position, round.ClickerInteractRange, out _))
+                return "찰칵이 획득";
+            return round.HasBandageCapacity(player) && round.TryFindBandagePickup(position, round.InteractRange, out _)
+                ? "붕대 획득" : null;
+        }
+
+        private static bool HasPickupPath(Vector3 position, Vector3 pickup) =>
+            !DecoyBallistics.Cast(position + Vector3.up * .5f, pickup - position, out _);
+
         private void Awake() => player = GetComponent<NetworkPlayer>();
 
         private void Update()

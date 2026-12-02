@@ -72,7 +72,7 @@ namespace Marco.Network
             DrawLureNotice(round, statusBottom);
             DrawValveWork(round, paperOpacity);
             DrawShoutGauge(round);
-            DrawHealingProgress();
+            DrawHealingProgress(round);
             DrawBreath();
             DrawValveDiveHint();
             DrawRoundStart(round, paperOpacity);
@@ -349,7 +349,7 @@ namespace Marco.Network
             GUI.Label(new Rect(bar.x - 90, bar.y - 30, 480, 28), $"숨 {value:0.0} / 14초{warning}", TestHudSkin.Text(20, FontStyle.Bold, TextAnchor.MiddleCenter));
         }
 
-        private static void DrawHealingProgress()
+        private static void DrawHealingProgress(NetworkRound round)
         {
             var player = NetworkPlayer.Local;
             if (player == null) return;
@@ -357,10 +357,10 @@ namespace Marco.Network
             if (!player.HasHealingAction)
             {
                 if (!player.TryGetComponent(out PlayerInteractor interactor)) return;
-                if (interactor.CanEscape(NetworkRound.Instance))
+                string hint = interactor.CanEscape(round) ? "[E] 탈출" : interactor.NearbyPickupHint(round);
+                if (hint != null)
                 {
-                    const string hint = "[E] 탈출";
-                    var prompt = new Rect(TestHudSkin.Width * .5f - 80, TestHudSkin.Height * .5f + 36, 160, 36);
+                    var prompt = new Rect(TestHudSkin.Width * .5f - 180, TestHudSkin.Height * .5f + 36, 360, 36);
                     var shadow = prompt;
                     shadow.position += new Vector2(1, 2);
                     Lobby.RoomLettering.Draw(shadow, hint, 26, new Color(0, 0, 0, .65f), centered: true);
