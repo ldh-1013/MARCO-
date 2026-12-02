@@ -69,6 +69,7 @@ namespace Marco.Network
             DrawEchoBodyBanner(round, statusBottom);
             DrawKnockHud(round, statusBottom);
             DrawEchoCompass(round);
+            DrawEchoNameTags(round);
             DrawLureNotice(round, statusBottom);
             DrawValveWork(round, paperOpacity);
             DrawShoutGauge(round);
@@ -357,7 +358,11 @@ namespace Marco.Network
             if (!player.HasHealingAction)
             {
                 if (!player.TryGetComponent(out PlayerInteractor interactor)) return;
-                string hint = interactor.CanEscape(round) ? "[E] 탈출" : interactor.NearbyPickupHint(round);
+                bool canEscape = interactor.CanEscape(round);
+                bool holdingEscape = canEscape && interactor.IsHoldingEscape;
+                string hint = canEscape
+                    ? (holdingEscape ? "탈출 중…" : "[E] 길게 눌러 탈출")
+                    : interactor.NearbyPickupHint(round);
                 if (hint != null)
                 {
                     var prompt = new Rect(TestHudSkin.Width * .5f - 180, TestHudSkin.Height * .5f + 36, 360, 36);
@@ -365,6 +370,16 @@ namespace Marco.Network
                     shadow.position += new Vector2(1, 2);
                     Lobby.RoomLettering.Draw(shadow, hint, 26, new Color(0, 0, 0, .65f), centered: true);
                     Lobby.RoomLettering.Draw(prompt, hint, 26, centered: true);
+                    if (holdingEscape)
+                    {
+                        var bar = new Rect(TestHudSkin.Width * .5f - 110, TestHudSkin.Height * .5f + 80, 220, 12);
+                        var saved = GUI.color;
+                        GUI.color = new Color(0, 0, 0, .55f);
+                        GUI.DrawTexture(bar, Texture2D.whiteTexture);
+                        GUI.color = new Color(.91f, .91f, .91f, 1f);   // #E8E8E8 — 탈출 흰색 외 새 색 없음
+                        GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * interactor.EscapeHoldFraction, bar.height), Texture2D.whiteTexture);
+                        GUI.color = saved;
+                    }
                 }
                 else if (interactor.CanTreatNearbyRunner)
                 {

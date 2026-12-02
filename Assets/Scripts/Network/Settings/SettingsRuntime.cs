@@ -132,6 +132,8 @@ namespace Marco.Network.Settings
         {
             try
             {
+                // [12-02] 실행 인자의 창 모드(-screen-width 등)가 있으면 시작 때 저장된 화면 설정이 덮어쓰지 않는다(같은 PC 두 창 테스트).
+                if (atStart && Marco.Network.Lobby.LaunchArgs.Current.HasScreenArgs) return;
                 if (Current.DisplayMode == SettingsValues.Unset && Current.ResolutionWidth <= 0) return;
                 var mode = Current.DisplayMode switch
                 {

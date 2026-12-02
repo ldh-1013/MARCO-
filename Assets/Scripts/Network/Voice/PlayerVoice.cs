@@ -128,6 +128,14 @@ namespace Marco.Network.Voice
                         VoicePulseTarget(listener.Owner, point, radius, life,
                             SourceSnapshotRules.ForListener(player.PlayerId, listener, blocked), SourceSnapshotRules.None);   // §5.5-2
                     if (!listener.HasEchoBody) PlayVoiceTarget(listener.Owner, packet, radius, point, gain, blocked, true, Channel.Reliable);
+                    else if (routing.EchoHearsAliveVoice)
+                    {
+                        // [12-02 플레이테스트 B] 탈출자 · 죽은 메아리도 살아있는 목소리를 듣는다 — 말한 자리에서 들리고, 멀수록 작아지되
+                        // 하한 아래로는 내려가지 않는다(거리 감쇠로 0이 되지 않게). 벽 가림 없음(메아리는 벽을 통과한다).
+                        float distance = Vector3.Distance(origin, listener.transform.position);
+                        float echoGain = Mathf.Clamp(1f - distance / Mathf.Max(radius, 0.01f), routing.EchoAliveVoiceMinGain, 1f);
+                        PlayVoiceTarget(listener.Owner, packet, Mathf.Max(radius, distance + 1f), origin, echoGain, false, true, Channel.Reliable);
+                    }
                 }
                 else if (routing.TryGetHearing(player, listener, grade, out float radius))
                     PlayVoiceTarget(listener.Owner, packet, radius, origin, 1f, false, false, Channel.Reliable);

@@ -123,6 +123,12 @@ namespace Marco.Network.Vision
         [SerializeField, Min(0.1f)] private float falloffPower = 1.7f;
         [SerializeField, Min(0.01f)] private float brightenTimeConstant = 0.2f;
         [SerializeField, Min(0.01f)] private float darkenTimeConstant = 0.3f;
+        [Header("메아리 기본 시야 [12-02 플레이테스트 C-2 · 테스트용 시작값 — 인스펙터에서 조정]")]
+        // 탈출자 · 죽은 메아리 · 난입자(HasEchoBody)는 소리를 내지 않아도 이 기본 시야가 라운드 내내 열려 있다. 목소리는 이 값 위로만 더 밝힌다(보조 기능).
+        // 살아있는 플레이어(도망자 · 술래)의 소리-시야 규칙은 그대로다. 끄면 예전처럼 소리로만 밝힌다.
+        [SerializeField] private bool echoAlwaysOpenVision = true;
+        [SerializeField, Min(0f)] private float echoBaseVisionRadius = 21f;       // radiusMax 42의 절반
+        [SerializeField, Min(0f)] private float echoBaseVisionIntensity = 1f;    // intensityMax 2.5 아래
         [Header("Microphone dots under feet")]
         [SerializeField] private bool showMicrophoneFootDots = false;
         // A reference (not Shader.Find) so builds include it.
@@ -316,6 +322,7 @@ namespace Marco.Network.Vision
             radius = Mathf.MoveTowards(radius, targetRadius, Time.unscaledDeltaTime * closeSpeed);
             if (worldLightingOwner == this)
             {
+                ApplyEchoBaseVision();
                 SmoothWorldLighting(Time.unscaledDeltaTime);
                 PushWorldLighting();
             }
@@ -845,6 +852,17 @@ namespace Marco.Network.Vision
             savedRenderers.Clear();
             savedCameras.Clear();
             savedLights.Clear();
+        }
+
+        // [12-02 플레이테스트 C-2] 메아리 몸의 기본 시야: 목소리 목표값의 바닥. Left Alt 음소거 · 무음에서도 유지된다.
+        private void ApplyEchoBaseVision()
+        {
+            if (!echoAlwaysOpenVision || brightnessMode != BrightnessMode.MarcoMinus) return;
+            var local = NetworkPlayer.Local;
+            var round = Marco.Network.Round.NetworkRound.Instance;
+            if (local == null || !local.HasEchoBody || round == null || round.Result != RoundResult.InProgress) return;
+            targetWorldRadius = Mathf.Max(targetWorldRadius, echoBaseVisionRadius);
+            targetWorldIntensity = Mathf.Max(targetWorldIntensity, echoBaseVisionIntensity);
         }
 
         private void SmoothWorldLighting(float deltaTime)
