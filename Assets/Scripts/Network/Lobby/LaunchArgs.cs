@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 
 namespace Marco.Network.Lobby
@@ -8,7 +9,7 @@ namespace Marco.Network.Lobby
     //   -ip <주소>         -client가 접속할 IPv4 (또는 IP:포트).
     //   -name <닉네임>     창마다 다른 닉네임(이름표 테스트용). 닉네임 규칙(NetworkPlayer.CleanNickname)은 적용된다.
     // 창 모드는 Unity 기본 인자(-screen-fullscreen 0 -screen-width 1280 -screen-height 720)를 쓰고, 저장된 화면 설정이 그걸 덮어쓰지 않게 HasScreenArgs로 알린다.
-    // 이 인자로 자동 시작하는 동작은 Development Build에서만 켠다(LaunchArgsAutoStart) — 정식 빌드에서도 쓸지는 보고서의 선택지.
+    // [12-06] 이 파일 전체가 에디터 · Development Build 전용이다(정식 빌드에는 컴파일되지 않는다). 자동 시작은 LaunchArgsAutoStart.
     public static class LaunchArgs
     {
         public enum Mode { None, Host, Client }
@@ -48,3 +49,4 @@ namespace Marco.Network.Lobby
         public static Result Current => current ??= Parse(Environment.GetCommandLineArgs());
     }
 }
+#endif

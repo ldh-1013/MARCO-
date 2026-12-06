@@ -132,8 +132,11 @@ namespace Marco.Network.Settings
         {
             try
             {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 // [12-02] 실행 인자의 창 모드(-screen-width 등)가 있으면 시작 때 저장된 화면 설정이 덮어쓰지 않는다(같은 PC 두 창 테스트).
+                // [12-06] 에디터 · Development Build 전용 — 정식 빌드는 저장된 화면 설정을 평소대로 적용한다.
                 if (atStart && Marco.Network.Lobby.LaunchArgs.Current.HasScreenArgs) return;
+#endif
                 if (Current.DisplayMode == SettingsValues.Unset && Current.ResolutionWidth <= 0) return;
                 var mode = Current.DisplayMode switch
                 {
