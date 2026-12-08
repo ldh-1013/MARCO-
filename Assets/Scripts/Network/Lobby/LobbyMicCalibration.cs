@@ -156,6 +156,7 @@ namespace Marco.Network.Lobby
                     break;
                 default:   // Success, or a saved offset loaded quietly; Idle / Cancelled waiting for the next showing
                     RoomArt.Draw(stateLabel, hasSaved || prompt.Current == MicCalibrationPrompt.State.Success ? "label/보정 완료" : "label/마이크 보정 전", 26);
+                    Guide.MicGuide.DrawLobbyMeter(new Rect(text.x, rect.y + 52, text.width, 40), mic);   // [12-09 V40-D1 ⑦]
                     if (LobbyMenu.RoomButton(buttonA, "마이크 다시 측정", 20, useLettering: true)) Remeasure();
                     break;
             }

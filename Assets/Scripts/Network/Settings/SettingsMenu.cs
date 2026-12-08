@@ -500,6 +500,7 @@ namespace Marco.Network.Settings
             SettingsUi.Fill(micBar, SettingsUi.AmberA(.85f));
             micGradeText = SettingsUi.Label(page, "Mic Level Status", ControlX, 14 + 4 * RowH + 38,
                 ControlW, 32, GradeText[0], 20, SettingsUi.Light);
+            Guide.MicGuide.AddZoneMarks(barBack, ControlW); Info(page, ControlX + ControlW + 70, 10 + 4 * RowH, Guide.MicGuide.SettingsLevelTip);   // [12-09 V40-D1 ⑦]
         }
 
         private void BuildControls(Transform page)
