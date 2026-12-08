@@ -163,7 +163,8 @@ namespace Marco.Network.Voice
             voiceSource.spatialBlend = radius > 0 ? 1f : 0f;
             if (radius > 0) voiceSource.maxDistance = radius;
             voiceSource.transform.position = point;
-            voiceSource.volume = gain;
+            float playerScale = Guide.VoiceVolumes.For(player != null ? player.PlayerId : -1);   // [12-09 V40-D1 ⑧] local playback only
+            voiceSource.volume = gain * Guide.VoiceVolumes.SourcePart(playerScale); sampleBoost = Guide.VoiceVolumes.SampleBoost(playerScale);
             voiceSource.rolloffMode = serverGain ? AudioRolloffMode.Custom : AudioRolloffMode.Linear;
             // Keep the legacy server-side filter when local occlusion is disabled. When the
             // receiver DSP is active it owns wall filtering, avoiding two low-pass filters in series.
@@ -210,6 +211,8 @@ namespace Marco.Network.Voice
         }
 
         // Audio thread: drain the queue, silence when it runs dry.
+        private volatile float sampleBoost = 1f;   // [12-09 V40-D1 ⑧] the per-player volume above 100% (VoiceVolumes)
+
         private void ReadVoiceAudio(float[] output)
         {
             lock (audioQueueLock)
@@ -232,7 +235,7 @@ namespace Marco.Network.Voice
                     }
                     else
                     {
-                        output[i] = audioQueue[audioReadPosition];
+                        output[i] = Mathf.Clamp(audioQueue[audioReadPosition] * sampleBoost, -1f, 1f);
                         audioReadPosition = (audioReadPosition + 1) % audioQueue.Length;
                         audioBufferedSamples--;
                     }
