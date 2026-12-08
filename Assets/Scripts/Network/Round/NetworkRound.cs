@@ -1232,13 +1232,17 @@ namespace Marco.Network.Round
         [Server]
         public SwingResult TrySwing(int seekerId, Transform seeker, bool targetInReach)
         {
-            if (valves == null || roster.GetRole(seekerId) != PlayerRole.Seeker) return SwingResult.Rejected;
-            if (!startSchedule.IsSeekerReleased) return SwingResult.Rejected;
-            if (nextTagTimes.TryGetValue(seekerId, out float next) && Time.time < next) return SwingResult.Rejected;
+            if (valves == null || roster.GetRole(seekerId) != PlayerRole.Seeker) { LogTagFail("server", "state", $"seeker=P{seekerId} role"); return SwingResult.Rejected; }
+            if (!startSchedule.IsSeekerReleased) { LogTagFail("server", "state", $"seeker=P{seekerId} not-released"); return SwingResult.Rejected; }
+            if (nextTagTimes.TryGetValue(seekerId, out float next) && Time.time < next) { LogTagFail("server", "cooldown", $"seeker=P{seekerId} left={next - Time.time:0.00}"); return SwingResult.Rejected; }
 
             NetworkPlayer target = null;
             var result = targetInReach && TryFindTagTarget(seeker, TagRadius + tagServerTolerance, out target)
                 ? Hit(target) : SwingResult.Missed;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (result == SwingResult.Missed)
+                LogTagFail("server", targetInReach ? null : "client-miss", $"seeker=P{seekerId} " + DescribeTagMiss(seeker, TagRadius + tagServerTolerance));
+#endif
             nextTagTimes[seekerId] = Time.time + (result == SwingResult.Missed ? TagMissCooldown : TagHitCooldown);
             if (result != SwingResult.Missed) Debug.Log($"[MARCO] P{seekerId} hit P{target.PlayerId}: {result}");
             if (result != SwingResult.Missed) AwardSeekerHit();
@@ -1307,6 +1311,48 @@ namespace Marco.Network.Round
             RecordKnockTagged(target.PlayerId);   // §3.2 노크: 20 s lock from here
             return true;
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // [12-08 V39-B] 태그 실패 사유 로그(개발 빌드 전용, 판정에는 쓰지 않는다). TryFindTagTarget와 같은 기준(술래 CC 중심 → 대상 캡슐 표면
+        // ClosestPoint, 수평 각도, TagBlockRules)으로 가장 가까운 살아있는 도망자 1명의 거리 · 각도 · 막은 콜라이더를 적는다.
+        internal string DescribeTagMiss(Transform seeker, float range)
+        {
+            var seekerBody = seeker.GetComponent<CharacterController>();
+            Vector3 origin = seekerBody != null && seekerBody.enabled ? seekerBody.bounds.center : seeker.position;
+            var forward = Vector3.ProjectOnPlane(seeker.forward, Vector3.up);
+            NetworkPlayer nearest = null;
+            Vector3 nearestOffset = default;
+            foreach (var player in NetworkPlayer.All)
+            {
+                if (player.Role != PlayerRole.Runner || player.Status != PlayerStatus.Alive || player.transform == seeker) continue;
+                var body = player.GetComponent<CharacterController>();
+                if (body == null || !body.enabled) continue;
+                var offset = body.ClosestPoint(origin) - origin;
+                if (nearest == null || offset.sqrMagnitude < nearestOffset.sqrMagnitude) { nearest = player; nearestOffset = offset; }
+            }
+            if (nearest == null) return "reason=none";
+            float dist = nearestOffset.magnitude;
+            float angle = Vector3.Angle(forward, Vector3.ProjectOnPlane(nearestOffset, Vector3.up));
+            string wall = "";
+            Vector3 end = origin + nearestOffset;
+            if (dist > .001f)
+                foreach (var hit in Physics.RaycastAll(origin, nearestOffset / dist, dist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    if (hit.transform.IsChildOf(seeker) || hit.transform.IsChildOf(nearest.transform)) continue;
+                    var part = Marco.Network.Map.MapParts.Read(hit.collider);
+                    if (TagBlockRules.Blocks(part != null, part != null && part.TagBlocker))
+                    { wall = $"{hit.collider.name}/{LayerMask.LayerToName(hit.collider.gameObject.layer)}"; break; }
+                }
+            string reason = wall.Length > 0 ? "wall" : dist > range ? "distance" : angle > tagHalfAngle ? "angle" : "ok";
+            var flat = Vector3.ProjectOnPlane(nearest.transform.position - seeker.position, Vector3.up);
+            return $"reason={reason} dist={dist:0.00} angle={angle:0.0} flat={flat.magnitude:0.00} dy={nearestOffset.y:0.00} range={range:0.00}" +
+                   $" target=P{nearest.PlayerId}{(wall.Length > 0 ? " wall=" + wall : "")}";
+        }
+#endif
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        internal static void LogTagFail(string side, string reason, string detail) =>
+            Debug.Log($"[TagFail] side={side}{(reason != null ? " reason=" + reason : "")} {detail}");
 
         // Nearest alive Runner body surface within range (3D) and the horizontal ±tagHalfAngle cone, with
         // no wall in between. The client calls it with TagRadius, the server with TagRadius + tagServerTolerance.

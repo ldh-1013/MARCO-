@@ -268,9 +268,17 @@ namespace Marco.Network.Player
         // Clicks during the cooldown (or while the last swing is unanswered) send nothing (기획서 3.1-2).
         private void Swing(NetworkRound round)
         {
-            if (swingPending || Time.time < nextSwingTime) return;
+            if (swingPending || Time.time < nextSwingTime)
+            {
+                NetworkRound.LogTagFail("client", swingPending ? "pending" : "cooldown", $"seeker=P{player.PlayerId} left={nextSwingTime - Time.time:0.00}");
+                return;
+            }
             swingPending = true;
-            SwingServer(round.TryFindTagTarget(transform, round.TagRadius, out _));
+            bool inReach = round.TryFindTagTarget(transform, round.TagRadius, out _);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (!inReach) NetworkRound.LogTagFail("client", null, $"seeker=P{player.PlayerId} " + round.DescribeTagMiss(transform, round.TagRadius));
+#endif
+            SwingServer(inReach);
         }
 
         private void BeginInteraction(NetworkRound round, float range)
