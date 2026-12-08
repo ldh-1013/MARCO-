@@ -1237,11 +1237,12 @@ namespace Marco.Network.Round
             if (nextTagTimes.TryGetValue(seekerId, out float next) && Time.time < next) { LogTagFail("server", "cooldown", $"seeker=P{seekerId} left={next - Time.time:0.00}"); return SwingResult.Rejected; }
 
             NetworkPlayer target = null;
-            var result = targetInReach && TryFindTagTarget(seeker, TagRadius + tagServerTolerance, out target)
+            // [12-09 V39-C] 서버 재검증: 거리 여유와 같은 tagServerTolerance를 각도에도 준다(TagConeRules). 클라 판정은 여유 0 그대로.
+            var result = targetInReach && TryFindTagTarget(seeker, TagRadius + tagServerTolerance, out target, tagServerTolerance)
                 ? Hit(target) : SwingResult.Missed;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (result == SwingResult.Missed)
-                LogTagFail("server", targetInReach ? null : "client-miss", $"seeker=P{seekerId} " + DescribeTagMiss(seeker, TagRadius + tagServerTolerance));
+                LogTagFail("server", targetInReach ? null : "client-miss", $"seeker=P{seekerId} " + DescribeTagMiss(seeker, TagRadius + tagServerTolerance, tagServerTolerance));
 #endif
             nextTagTimes[seekerId] = Time.time + (result == SwingResult.Missed ? TagMissCooldown : TagHitCooldown);
             if (result != SwingResult.Missed) Debug.Log($"[MARCO] P{seekerId} hit P{target.PlayerId}: {result}");
@@ -1315,7 +1316,7 @@ namespace Marco.Network.Round
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         // [12-08 V39-B] 태그 실패 사유 로그(개발 빌드 전용, 판정에는 쓰지 않는다). TryFindTagTarget와 같은 기준(술래 CC 중심 → 대상 캡슐 표면
         // ClosestPoint, 수평 각도, TagBlockRules)으로 가장 가까운 살아있는 도망자 1명의 거리 · 각도 · 막은 콜라이더를 적는다.
-        internal string DescribeTagMiss(Transform seeker, float range)
+        internal string DescribeTagMiss(Transform seeker, float range, float angleSlack = 0f)
         {
             var seekerBody = seeker.GetComponent<CharacterController>();
             Vector3 origin = seekerBody != null && seekerBody.enabled ? seekerBody.bounds.center : seeker.position;
@@ -1343,7 +1344,8 @@ namespace Marco.Network.Round
                     if (TagBlockRules.Blocks(part != null, part != null && part.TagBlocker))
                     { wall = $"{hit.collider.name}/{LayerMask.LayerToName(hit.collider.gameObject.layer)}"; break; }
                 }
-            string reason = wall.Length > 0 ? "wall" : dist > range ? "distance" : angle > tagHalfAngle ? "angle" : "ok";
+            string reason = wall.Length > 0 ? "wall" : dist > range ? "distance" :
+                !TagConeRules.WithinCone(forward, nearestOffset, tagHalfAngle, angleSlack) ? "angle" : "ok";
             var flat = Vector3.ProjectOnPlane(nearest.transform.position - seeker.position, Vector3.up);
             return $"reason={reason} dist={dist:0.00} angle={angle:0.0} flat={flat.magnitude:0.00} dy={nearestOffset.y:0.00} range={range:0.00}" +
                    $" target=P{nearest.PlayerId}{(wall.Length > 0 ? " wall=" + wall : "")}";
@@ -1356,7 +1358,8 @@ namespace Marco.Network.Round
 
         // Nearest alive Runner body surface within range (3D) and the horizontal ±tagHalfAngle cone, with
         // no wall in between. The client calls it with TagRadius, the server with TagRadius + tagServerTolerance.
-        public bool TryFindTagTarget(Transform seeker, float range, out NetworkPlayer target)
+        // angleSlack: the server re-check's latency allowance for the angle (TagConeRules); 0 = the client's exact cone.
+        public bool TryFindTagTarget(Transform seeker, float range, out NetworkPlayer target, float angleSlack = 0f)
         {
             Physics.SyncTransforms();
             target = null;
@@ -1371,7 +1374,7 @@ namespace Marco.Network.Round
                 var body = player.GetComponent<CharacterController>();
                 if (body == null || !body.enabled) continue;
                 var offset = body.ClosestPoint(origin) - origin;
-                if (offset.sqrMagnitude > best || Vector3.Angle(forward, Vector3.ProjectOnPlane(offset, Vector3.up)) > tagHalfAngle) continue;
+                if (offset.sqrMagnitude > best || !TagConeRules.WithinCone(forward, offset, tagHalfAngle, angleSlack)) continue;
                 // 부록 A [태그 판정] [11-16]: only tagBlocker map parts stop a tag (TagBlockRules); bodies are ignored.
                 if (TagBlockRules.PathBlocked(origin, origin + offset, seeker, player.transform)) continue;
                 best = offset.sqrMagnitude;
