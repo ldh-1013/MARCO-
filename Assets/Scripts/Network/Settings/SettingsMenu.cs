@@ -79,6 +79,7 @@ namespace Marco.Network.Settings
         private LanConnectionStatus lastStatus;
         private RoundResult lastResult = RoundResult.InProgress;
         private LanConnector connector;
+        private GameObject leaveGameButton;   // [12-09 V40-D2] 설정 창 '게임 나가기' — Esc 메뉴 '방 나가기'와 같은 확인 창 · 같은 종료 경로
 
         // Microphone meter (read only from MicrophoneVisionController) and the device line.
         private NetworkPlayer micPlayer;
@@ -356,7 +357,7 @@ namespace Marco.Network.Settings
             view = next;
             if (escPanel != null) escPanel.SetActive(next == View.Menu);
             if (settingsPanel != null) settingsPanel.SetActive(next == View.Settings);
-            if (next == View.Settings) { SyncWidgets(); SelectTab(tab); }
+            if (next == View.Settings) { SyncWidgets(); SelectTab(tab); if (leaveGameButton != null) leaveGameButton.SetActive(Connected()); }
         }
 
         // ------------------------------------------------------------------ build
@@ -440,6 +441,7 @@ namespace Marco.Network.Settings
             keyGuide.Build(tabs[3].transform, W);
             building = false;
             SettingsUi.Button(panel, "Defaults", W - 380, H - 70, 200, 52, "기본값 복원", 22, RestoreDefaults);
+            leaveGameButton = SettingsUi.Button(panel, "Leave Game", 20, H - 70, 200, 52, "게임 나가기", 22, () => ShowConfirm(Confirm.Leave)).gameObject;
             SettingsUi.Button(panel, "Close", W - 170, H - 70, 150, 52, "닫기", 22,
                 () => { if (settingsFromMenu) ShowView(View.Menu); else CloseAll(); });
             settingsPanel.SetActive(false);
