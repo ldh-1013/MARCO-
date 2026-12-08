@@ -252,6 +252,7 @@ namespace Marco.Network.Lobby
                 RoomLettering.Draw(value, invite, useCode ? 26 : 22);
                 if (RoomButton(new Rect(width - pad - 120, inviteY, 120, 34),
                     useCode ? "코드 복사" : "IP 복사", 20)) GUIUtility.systemCopyBuffer = invite;
+                Guide.RoomCodeHint.Draw(new Rect(pad, inviteY + 34, inner, 16), useCode);   // [12-09 V40-D1 ⑩]
             }
             var readyButton = new Rect(pad, actionsY, inner * .62f - 5, 42);
             GUI.enabled = local != null && local.IsClientInitialized && !string.IsNullOrEmpty(local.Nickname);
