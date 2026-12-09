@@ -56,7 +56,11 @@ namespace Marco.Network
             }
             bool usesVoiceVision = local != null && local.Status == PlayerStatus.Alive &&
                 (local.Role == PlayerRole.Runner || local.Role == PlayerRole.Seeker);
-            float paperOpacity = usesVoiceVision ? Mathf.SmoothStep(0f, 1f, hudVoice != null ? hudVoice.HudVisionLevel : 0f) : 1f;
+            // Keep the paper and its edges readable even when voice vision is dark.
+            const float silentPaperOpacity = .85f;
+            float paperOpacity = usesVoiceVision
+                ? Mathf.SmoothStep(silentPaperOpacity, 1f, hudVoice != null ? hudVoice.HudVisionLevel : 0f)
+                : 1f;
             if (usesVoiceVision && local.Role == PlayerRole.Runner &&
                 !local.HasHealingAction && round.Result == RoundResult.InProgress)
                 RuinedUi.Reticle(new Vector2(TestHudSkin.Width * .5f, TestHudSkin.Height * .5f), Color.white, 24);
@@ -104,13 +108,15 @@ namespace Marco.Network
             var rect = new Rect((TestHudSkin.Width - width) / 2, TestHudSkin.Height * 0.4f - height / 2, width, height);
             TestHudSkin.GamePanel(rect, paperOpacity);
             Lobby.RoomLettering.Draw(new Rect(rect.x, rect.y + 14, rect.width, 96), title, 62, seeker ? SeekerColor : RunnerColor, true);
-            if (seconds <= 3)
+            if (seconds <= 5)
             {
                 string action = round.StartPhase == RoundStartPhase.RoleReveal ? "초 뒤 시작" : "초 뒤 출발";
                 var style = TestHudSkin.Text(36, FontStyle.Bold);
                 float textWidth = style.CalcSize(new GUIContent(action)).x;
                 float x = rect.center.x - (44 + textWidth) * .5f;
-                InterfaceArt.Draw(new Rect(x, rect.y + 120, 36, 44), "count" + seconds);
+                // The countdown artwork only covers 1–3. Use atlas digits for 4 and 5.
+                string digit = seconds <= 3 ? "count" + seconds : seconds.ToString();
+                InterfaceArt.Draw(new Rect(x, rect.y + 120, 36, 44), digit);
                 GUI.Label(new Rect(x + 44, rect.y + 116, textWidth + 2, 52), action, style);
             }
             else GUI.Label(new Rect(rect.x, rect.y + 116, rect.width, 52), detail,

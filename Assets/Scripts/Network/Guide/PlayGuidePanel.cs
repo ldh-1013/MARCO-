@@ -19,6 +19,38 @@ namespace Marco.Network.Guide
         private PlayGuideContent.Page[] pages;
         private LobbyMenu menu;
         private Vector2 volumeScroll;
+        private static readonly Color Gold = new(.91f, .72f, .42f);
+
+        private static bool Shortcut(Rect rect, string title, bool audio)
+        {
+            bool hover = rect.Contains(Event.current.mousePosition);
+            bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+            TestHudSkin.Fill(rect, hover ? new Color(.29f, .22f, .13f) : new Color(.09f, .085f, .075f));
+            TestHudSkin.Fill(new Rect(rect.x, rect.yMax - 2, rect.width, 2), hover ? Gold : Gold * .58f);
+            float x = rect.x + 14, y = rect.center.y;
+            if (audio)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    float height = i == 2 ? 24 : i % 2 == 0 ? 8 : 16;
+                    TestHudSkin.Fill(new Rect(x + i * 5, y - height / 2, 3, height), Gold);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    float edge = x + i * 13;
+                    TestHudSkin.Fill(new Rect(edge, y - 10, 11, 19), Gold);
+                    for (int line = 0; line < 3; line++)
+                        TestHudSkin.Fill(new Rect(edge + 2, y - 6 + line * 4, 7, 2), Color.black);
+                }
+                TestHudSkin.Fill(new Rect(x + 9, y + 9, 6, 2), Gold);
+            }
+            RoomLettering.Draw(new Rect(rect.x + 40, rect.y, rect.width - 46, rect.height),
+                title, 20, hover ? Gold : new Color(.92f, .89f, .82f), centered: true);
+            return clicked;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Create()
@@ -40,19 +72,22 @@ namespace Marco.Network.Guide
 
         private void OnGUI()
         {
-            if (!LobbyVisible) { open = Open.None; return; }
+            if (!LobbyVisible || menu.GuideBlocked) { open = Open.None; return; }
             GUI.depth = -50;
             TestHudSkin.Begin();
             float w = TestHudSkin.Width, h = TestHudSkin.Height;
             if (open == Open.None)
             {
-                if (LobbyMenu.RoomButton(new Rect(24, h - 70, 220, 46), "플레이 가이드", 22)) { open = Open.Guide; page = 0; pages = null; }
-                if (LobbyMenu.RoomButton(new Rect(256, h - 70, 220, 46), "플레이어 음량", 22)) open = Open.Volume;
+                if (Shortcut(menu.GuideShortcut(0), "플레이 가이드", false)) { open = Open.Guide; page = 0; pages = null; }
+                if (Shortcut(menu.GuideShortcut(1), "플레이어 음량", true)) open = Open.Volume;
                 return;
             }
             TestHudSkin.Fill(new Rect(0, 0, w, h), new Color(0f, 0f, 0f, .6f));
             var panel = new Rect(w * .5f - 460, h * .5f - 280, 920, 560);
             TestHudSkin.GamePanel(panel);
+            RoomLettering.Draw(new Rect(panel.x + 36, panel.y + 15, 400, 22),
+                open == Open.Guide ? "PLAY GUIDE" : "VOICE MIX", 16, Gold);
+            TestHudSkin.Fill(new Rect(panel.x + 36, panel.yMax - 82, panel.width - 72, 1), Gold);
             if (open == Open.Guide) DrawGuide(panel); else DrawVolumes(panel);
             if (LobbyMenu.RoomButton(new Rect(panel.xMax - 150, panel.yMax - 66, 126, 46), "닫기", 22)) open = Open.None;
             // Swallow every other click while open (drawn last so the panel's own buttons get their events first).
@@ -68,8 +103,11 @@ namespace Marco.Network.Guide
                 pages = PlayGuideContent.Build(round != null ? round.TagRadius : float.NaN, round != null && half != null ? (float)half.GetValue(round) : float.NaN);
             }
             var p = pages[Mathf.Clamp(page, 0, pages.Length - 1)];
-            GUI.Label(new Rect(panel.x + 36, panel.y + 28, panel.width - 72, 50), p.Title, TestHudSkin.Text(32, FontStyle.Bold));
-            var body = TestHudSkin.Text(23); body.wordWrap = true; body.alignment = TextAnchor.UpperLeft;
+            RoomLettering.Draw(new Rect(panel.x + 36, panel.y + 38, panel.width - 72, 46), p.Title, 30);
+            var body = new GUIStyle(TestHudSkin.Text(23)) { wordWrap = true, alignment = TextAnchor.UpperLeft };
+            for (int i = 0; i < pages.Length; i++)
+                TestHudSkin.Fill(new Rect(panel.x + 36 + i * 184f / pages.Length, panel.yMax - 27,
+                    184f / pages.Length - 4, 3), i == page ? Gold : TestHudSkin.BarBackColor);
             GUI.Label(new Rect(panel.x + 36, panel.y + 96, panel.width - 72, panel.height - 180), p.Body, body);
             GUI.Label(new Rect(panel.x + 36, panel.yMax - 62, 200, 40), $"{page + 1} / {pages.Length}", TestHudSkin.Text(20));
             GUI.enabled = page > 0;
@@ -81,24 +119,33 @@ namespace Marco.Network.Guide
 
         private void DrawVolumes(Rect panel)
         {
-            GUI.Label(new Rect(panel.x + 36, panel.y + 28, panel.width - 72, 50), "플레이어 음량", TestHudSkin.Text(32, FontStyle.Bold));
+            RoomLettering.Draw(new Rect(panel.x + 36, panel.y + 36, panel.width - 72, 42), "플레이어 음량", 30);
             GUI.Label(new Rect(panel.x + 36, panel.y + 78, panel.width - 72, 30),
                 "내 스피커에서 들리는 크기만 바뀌어요. 이번 접속 동안만 유지돼요.", TestHudSkin.Text(18));
             var others = new List<NetworkPlayer>();
             foreach (var p in NetworkPlayer.All) if (p != null && p != NetworkPlayer.Local) others.Add(p);
             var list = new Rect(panel.x + 36, panel.y + 124, panel.width - 72, panel.height - 210);
-            if (others.Count == 0) { GUI.Label(list, "아직 다른 플레이어가 없어요.", TestHudSkin.Text(20)); return; }
+            if (others.Count == 0)
+            {
+                TestHudSkin.Panel(list);
+                GUI.Label(list, "다른 플레이어가 입장하면 여기서 음량을 조절할 수 있어요.",
+                    TestHudSkin.Text(21, FontStyle.Normal, TextAnchor.MiddleCenter));
+                return;
+            }
             volumeScroll = GUI.BeginScrollView(list, volumeScroll, new Rect(0, 0, list.width - 20, others.Count * 56));
             for (int i = 0; i < others.Count; i++)
             {
                 var p = others[i];
                 float y = i * 56;
                 string name = string.IsNullOrEmpty(p.Nickname) ? $"플레이어 {p.PlayerId}" : p.Nickname;
-                GUI.Label(new Rect(0, y, 260, 44), name, TestHudSkin.Text(22));
+                TestHudSkin.Panel(new Rect(0, y, list.width - 20, 48));
+                GUI.Label(new Rect(12, y, 246, 48), name, TestHudSkin.Text(22));
                 float value = VoiceVolumes.For(p.PlayerId);
                 float next = GUI.HorizontalSlider(new Rect(270, y + 16, list.width - 420, 20), value, VoiceVolumes.Min, VoiceVolumes.Max);
                 if (!Mathf.Approximately(next, value)) VoiceVolumes.Set(p.PlayerId, next);
-                GUI.Label(new Rect(list.width - 130, y, 100, 44), $"{Mathf.RoundToInt(VoiceVolumes.For(p.PlayerId) * 100)}%", TestHudSkin.Text(22));
+                TestHudSkin.Fill(new Rect(270, y + 37, (list.width - 420) * next / VoiceVolumes.Max, 2), Gold);
+                RoomLettering.Draw(new Rect(list.width - 130, y, 100, 48),
+                    $"{Mathf.RoundToInt(next * 100)}%", 22, Gold, centered: true);
             }
             GUI.EndScrollView();
         }

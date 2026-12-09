@@ -7,7 +7,6 @@ namespace Marco.Network.Lobby
     // The prototype lobby (RoomSessionPrototype's OnGUI) on top of the FishNet session: nickname,
     // Create room (Unity Relay), Join (room code or public room list),
     // and a shared ready countdown. Until the round starts it covers the game screen.
-    // In game, an unlocked cursor shows 계속하기 / 게임 나가기 · 로비로.
     [RequireComponent(typeof(LanConnector), typeof(UnityRelayLobby))]
     public sealed class LobbyMenu : MonoBehaviour
     {
@@ -33,6 +32,21 @@ namespace Marco.Network.Lobby
         public bool ShowsBackdrop => IsOpen && (intro == null || !intro.IsPlaying);
 
         private bool Joined => connector.Status == LanConnectionStatus.Connected;
+        internal bool GuideBlocked => !Joined && showJoinInput;
+
+        internal Rect GuideShortcut(int index)
+        {
+            // Convert the lobby's centered 1000 x 700 canvas to HUD units.
+            float scale = Mathf.Min(TestHudSkin.Width / 1000f, TestHudSkin.Height / 700f);
+            float top = (TestHudSkin.Height - 700 * scale) * .5f;
+            if (Joined)
+                return new Rect(12 * scale, top + (556 + index * 48) * scale, 116 * scale, 40 * scale);
+
+            // Main menu ends at 605 at the latest. Connection status starts at 650.
+            float left = Mathf.Clamp(menuPosition.x, 0, 100) / TestHudSkin.Scale;
+            float row = Mathf.Clamp(menuPosition.y + 245, 575, 611);
+            return new Rect(left + index * 155 * scale, top + row * scale, 148 * scale, 33 * scale);
+        }
         private static bool GameStarted => NetworkRound.Instance != null && NetworkRound.Instance.Mode != RoundMode.NotStarted;
         // Lobby screens are up whenever the round has not started for this player.
         public bool IsOpen => !Joined || !GameStarted;
@@ -114,11 +128,7 @@ namespace Marco.Network.Lobby
             // captures as its backdrop is the lobby, not the scene camera's view of the map [11-29 V90]
             if (Marco.Network.Settings.SettingsMenu.IsShown) return;
             if (intro != null && intro.IsPlaying) return;
-            if (!IsOpen)
-            {
-                DrawInGameMenu();
-                return;
-            }
+            if (!IsOpen) return;
 
             // Opaque backdrop over the game view; as a HUD panel it also keeps clicks from relocking the cursor.
             TestHudSkin.Begin();
@@ -137,22 +147,6 @@ namespace Marco.Network.Lobby
             else DrawEntryMenu(scale, offsetX);
             GUI.matrix = previousMatrix;
             GUI.enabled = previousEnabled;
-        }
-
-        // Prototype: shown in game while the cursor is free.
-        private void DrawInGameMenu()
-        {
-            if (Cursor.lockState == CursorLockMode.Locked) return;
-            // The result screen frees the cursor for its own vote button; leaving goes through the vote.
-            if (NetworkRound.Instance != null && NetworkRound.Instance.IsResultScreenShown) return;
-            TestHudSkin.Begin();
-            var rect = new Rect(TestHudSkin.Width - 300, TestHudSkin.Height - 372, 276, 146);
-            TestHudSkin.GamePanel(rect);
-            GUI.depth = -10;
-            if (RuinedUi.Button(new Rect(rect.x + 16, rect.y + 16, rect.width - 32, 52), "계속하기", 22, light: true))
-                Cursor.lockState = CursorLockMode.Locked;
-            if (RuinedUi.Button(new Rect(rect.x + 16, rect.y + 78, rect.width - 32, 52), "게임 나가기 · 로비로", 22, light: true))
-                Leave("게임에서 나왔습니다.");
         }
 
         internal static void RoomPanel(Rect rect)
