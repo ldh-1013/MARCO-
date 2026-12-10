@@ -49,6 +49,7 @@ namespace Marco.Network.Settings
         private readonly System.Collections.Generic.List<Text> notices = new();   // "게임은 멈추지 않습니다": in-game only [11-26 V87]
         private Button confirmOk, confirmCancel;
         private CanvasGroup escActions;
+        private Button leaveRoomButton;
         private GameObject quitHeading, leaveHeading, quitMessage, quitAction, leaveAction;
         private readonly GameObject[] tabs = new GameObject[4];
         private readonly Image[] tabButtons = new Image[4];
@@ -210,7 +211,7 @@ namespace Marco.Network.Settings
             // Placing a sound can: Esc does nothing (G, Left Alt or leaving the conditions cancel it).
             var local = NetworkPlayer.Local;
             if (local != null && (local.IsPlacingSoundCan || local.SoundCanStage == SoundCanStage.Placing)) return;
-            Open(Connected() ? View.Menu : View.Settings);
+            Open(View.Menu);
         }
 
         private bool Connected()
@@ -227,6 +228,7 @@ namespace Marco.Network.Settings
                 cursorBefore = Cursor.lockState;
                 IsOpen = true;
                 settingsFromMenu = first == View.Menu;
+                leaveRoomButton.interactable = Connected();
                 lastStatus = connector != null ? connector.Status : LanConnectionStatus.Offline;
                 lastResult = NetworkRound.Instance != null ? NetworkRound.Instance.Result : RoundResult.InProgress;
                 Cursor.lockState = CursorLockMode.None;
@@ -412,7 +414,7 @@ namespace Marco.Network.Settings
             notices.Add(SettingsUi.Label(panel, "Notice", 0, 18, 460, 36, Notice, 22, SettingsUi.Amber, TextAnchor.MiddleCenter));
             SettingsUi.Button(panel, "Continue", 50, 76, 360, 68, "계속하기", 26, CloseAll);
             SettingsUi.Button(panel, "Settings", 50, 160, 360, 68, "설정", 26, () => { settingsFromMenu = true; ShowView(View.Settings); });
-            SettingsUi.Button(panel, "Leave", 50, 244, 360, 68, "방 나가기", 26, () => ShowConfirm(Confirm.Leave));
+            leaveRoomButton = SettingsUi.Button(panel, "Leave", 50, 244, 360, 68, "방 나가기", 26, () => ShowConfirm(Confirm.Leave));
             SettingsUi.Button(panel, "Quit", 50, 328, 360, 68, "게임 종료", 26, () => ShowConfirm(Confirm.Quit));
             escPanel.SetActive(false);
         }
